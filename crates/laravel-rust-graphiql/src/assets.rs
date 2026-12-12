@@ -143,20 +143,44 @@ pub fn available_assets_with_origin(
     )?)
 }
 
+/// Opens a single child directory segment strictly relative to `parent` without following
+/// symlinks (atomic `openat` + `O_NOFOLLOW` via `cap_primitives::fs::open_dir_nofollow`).
+pub(crate) fn open_child_dir_nofollow(
+    parent: &Dir,
+    segment: &str,
+    create_if_missing: bool,
+) -> std::io::Result<Dir> {
+    // Borrow the underlying directory handle without dropping it.
+    let parent_clone = parent.try_clone()?;
+    let parent_std = parent_clone.into_std_file();
+    let seg_path = Path::new(segment);
+
+    match cap_primitives::fs::open_dir_nofollow(&parent_std, seg_path) {
+        Ok(child) => Ok(Dir::from_std_file(child)),
+        Err(err) if create_if_missing && err.kind() == std::io::ErrorKind::NotFound => {
+            match parent.create_dir(segment) {
+                Ok(()) => {}
+                Err(create_err) if create_err.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(create_err) => return Err(create_err),
+            }
+            let child = cap_primitives::fs::open_dir_nofollow(&parent_std, seg_path)?;
+            Ok(Dir::from_std_file(child))
+        }
+        Err(err) => Err(err),
+    }
+}
+
 /// Checks whether `relative_path` exists as a non-symlink regular file anchored strictly beneath
-/// `<base_path>/public`, refusing symlink traversal at every component.
+/// `<base_path>/public`, opening `base_path` once and traversing `public` and every child segment
+/// with atomic no-follow directory opens.
 pub(crate) fn local_asset_file_exists(base_path: &Path, relative_path: &str) -> bool {
     let Ok(clean) = validate_local_asset_path(relative_path) else {
         return false;
     };
-    let public_root = base_path.join("public");
-    let Ok(public_meta) = std::fs::symlink_metadata(&public_root) else {
+    let Ok(base_dir) = Dir::open_ambient_dir(base_path, cap_std::ambient_authority()) else {
         return false;
     };
-    if public_meta.file_type().is_symlink() || !public_meta.is_dir() {
-        return false;
-    }
-    let Ok(mut dir) = Dir::open_ambient_dir(&public_root, cap_std::ambient_authority()) else {
+    let Ok(mut dir) = open_child_dir_nofollow(&base_dir, "public", false) else {
         return false;
     };
 
@@ -166,13 +190,7 @@ pub(crate) fn local_asset_file_exists(base_path: &Path, relative_path: &str) -> 
     };
 
     for segment in parent_segments {
-        let Ok(meta) = dir.symlink_metadata(segment) else {
-            return false;
-        };
-        if meta.file_type().is_symlink() || !meta.is_dir() {
-            return false;
-        }
-        let Ok(next_dir) = dir.open_dir(segment) else {
+        let Ok(next_dir) = open_child_dir_nofollow(&dir, segment, false) else {
             return false;
         };
         dir = next_dir;

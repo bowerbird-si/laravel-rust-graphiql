@@ -20,6 +20,7 @@ default = []
 minijinja = ["laravel-rust/minijinja"]
 
 [dependencies]
+cap-primitives = "4"
 cap-std = "4"
 laravel-rust = { workspace = true }
 laravel-rust-graphiql-core = { version = "0.1.0", path = "../laravel-rust-graphiql-core" }

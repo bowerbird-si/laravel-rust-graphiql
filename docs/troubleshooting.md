@@ -48,7 +48,9 @@ Common symptoms, root causes, and fixes when serving GraphiQL or downloading ass
 
 ## Custom `graphiql::index` view is ignored
 
-- **Cause:** The `graphiql` namespace was not registered in `with_views`, the template file was not
-  named `index.html`, or the `minijinja` feature is disabled on `laravel-rust`.
+- **Cause:** `GraphiQLServiceProvider` automatically registers the `graphiql` view namespace at
+  `resources/views/vendor/graphiql`, so a custom view is ignored when `index.html` is missing from
+  that directory, `APP_BASE_PATH` points elsewhere, or the `minijinja` feature is disabled.
 - **Fix:** Enable `laravel-rust-graphiql`'s `minijinja` feature (or `laravel-rust/minijinja`) and
-  register `views.namespace("graphiql", "resources/views/vendor/graphiql")` containing `index.html`.
+  place `index.html` in `resources/views/vendor/graphiql/` (or override the directory in
+  `with_views`).

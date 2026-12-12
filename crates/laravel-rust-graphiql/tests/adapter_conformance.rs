@@ -906,19 +906,66 @@ async fn download_assets_enforces_sri_preflight_redirects_deadlines_and_symlink_
     assert!(!redact_err.contains("FRAG"));
     assert!(redact_err.contains("http://cdn.example.test/react.js"));
 
-    // 3. HTTP redirects are refused by default.
+    // 2b. HTTP status failures do not leak echoed remote response body secrets.
+    let echo_temp = TempDirGuard::new("echo-redact");
+    let echo_app = Application::configure()
+        .replace_env(base_env(&[
+            ("APP_ENV", "local"),
+            ("APP_BASE_PATH", echo_temp.path().to_str().unwrap()),
+        ]))
+        .with_providers(|providers| {
+            providers.add(GraphiQLServiceProvider::new());
+        })
+        .with_config(|config, _| {
+            config.section_mut::<GraphiQLConfig>().download_retry_backoff_ms = vec![];
+        })
+        .create();
+    let echo_err = echo_app
+        .scope(async || {
+            let _fake = client::fake().prevent_stray_requests().with(
+                "*",
+                client::response()
+                    .status(403)
+                    .body("denied for https://mirror.test/file?sig=ECHOED_SECRET_TOKEN"),
+            );
+            let cfg = echo_app.config().section::<GraphiQLConfig>().clone();
+            download_assets(&cfg, echo_temp.path())
+                .await
+                .unwrap_err()
+                .to_string()
+        })
+        .await;
+    assert!(!echo_err.contains("ECHOED_SECRET_TOKEN"));
+    assert!(echo_err.contains("HTTP status 403"));
+
+    // 3. HTTP redirects are refused by default (verified with a second live loopback listener
+    // asserting ZERO requests reach the redirect target).
     let redirect_temp = TempDirGuard::new("redirect-refused");
+    let target_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let target_addr = target_listener.local_addr().unwrap();
+    let target_hits = Arc::new(AtomicUsize::new(0));
+    let target_hits_srv = Arc::clone(&target_hits);
+    let target_server = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = target_listener.accept().await {
+            target_hits_srv.fetch_add(1, Ordering::SeqCst);
+            let mut req_buf = [0u8; 1024];
+            let _ = sock.read(&mut req_buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                .await;
+        }
+    });
+
     let redirect_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let redirect_addr = redirect_listener.local_addr().unwrap();
     let redirect_server = tokio::spawn(async move {
         if let Ok((mut sock, _)) = redirect_listener.accept().await {
             let mut req_buf = [0u8; 1024];
             let _ = sock.read(&mut req_buf).await;
-            let _ = sock
-                .write_all(
-                    b"HTTP/1.1 302 Found\r\nLocation: https://internal.example.test/secret\r\nContent-Length: 0\r\n\r\n",
-                )
-                .await;
+            let resp = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://{target_addr}/secret\r\nContent-Length: 0\r\n\r\n"
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
         }
     });
     let mut redirect_assets = Assets::cdn();
@@ -947,9 +994,15 @@ async fn download_assets_enforces_sri_preflight_redirects_deadlines_and_symlink_
         })
         .await;
     let _ = redirect_server.await;
+    target_server.abort();
     assert!(
         matches!(redirect_err, Error::DownloadFailed { .. }),
         "expected redirect to fail, got {redirect_err:?}"
+    );
+    assert_eq!(
+        target_hits.load(Ordering::SeqCst),
+        0,
+        "redirect target listener must receive zero requests when redirects are disabled"
     );
 
     // 4. Whole-attempt wall-clock deadline cuts off slow-drip responses.

@@ -367,7 +367,13 @@ fn escaping_and_url_scheme_validation_harden_php_behavior() {
         "wss://api.example.com/graphql",
         "{url_id}: wss URL"
     );
-    // Unsafe javascript: scheme accepted by PHP is rejected by Rust.
+    // PHP 8.5 FILTER_VALIDATE_URL returns false for javascript:alert(1), so maybeURL returns it
+    // through its fallback branch; Rust rejects it.
+    assert_eq!(
+        route_cases[url_id]["javascript_filter_validate_url"].as_bool(),
+        Some(false),
+        "{url_id}: PHP 8.5 FILTER_VALIDATE_URL should be false for javascript:alert(1)"
+    );
     let js_url = inputs["javascript"].as_str().unwrap();
     assert_eq!(
         js_url, "javascript:alert(1)",

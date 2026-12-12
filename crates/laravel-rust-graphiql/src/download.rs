@@ -18,7 +18,7 @@ use laravel::time::ToSpan as _;
 use laravel_rust_graphiql_core::{Asset, AssetKind, SriHash, validate_local_asset_path};
 use url::Url;
 
-use crate::assets::public_path;
+use crate::assets::{open_child_dir_nofollow, public_path};
 use crate::error::sanitize_url_for_diagnostics;
 use crate::{Error, GraphiQLConfig};
 
@@ -248,7 +248,7 @@ async fn fetch_once(
                 if allowed.is_empty() {
                     return attempt.error("HTTP redirects are disabled during GraphiQL asset downloads");
                 }
-                if attempt.previous().len() >= MAX_REDIRECT_HOPS {
+                if attempt.previous().len() > MAX_REDIRECT_HOPS {
                     return attempt.error("too many redirects");
                 }
                 if !allow_http && attempt.url().scheme() != "https" {
@@ -268,7 +268,7 @@ async fn fetch_once(
     let streamed = request.stream().await.map_err(|err| Error::DownloadFailed {
         asset: local_path.to_owned(),
         url: safe_url.clone(),
-        reason: err.to_string(),
+        reason: summarize_client_error(&err),
     })?;
 
     if streamed.redirect() {
@@ -300,7 +300,7 @@ async fn fetch_once(
         let chunk = chunk_res.map_err(|err| Error::DownloadFailed {
             asset: local_path.to_owned(),
             url: safe_url.clone(),
-            reason: err.to_string(),
+            reason: summarize_client_error(&err),
         })?;
         if buffer.len().saturating_add(chunk.len()) > max_bytes {
             return Err(Error::DownloadTooLarge {
@@ -314,42 +314,37 @@ async fn fetch_once(
     Ok(buffer)
 }
 
-/// Writes `bytes` to `<base_path>/public/<relative_path>` through capability-anchored directory
-/// handles (`cap-std`), refusing symlink traversal at every component, creating the temporary file
-/// exclusively (`create_new(true)`), and renaming atomically inside the leaf directory.
+/// Formats a `laravel::http::client::Error` without including remote response body excerpts or
+/// unredacted URLs that might echo signed mirror tokens.
+fn summarize_client_error(err: &client::Error) -> String {
+    match err {
+        client::Error::Status(response) => {
+            format!("HTTP status {}", response.status().as_u16())
+        }
+        client::Error::Connection(_) => "HTTP transport or redirect error".to_owned(),
+        client::Error::Invalid(_) => "invalid HTTP request".to_owned(),
+        client::Error::Decode(_) => "failed to read HTTP response".to_owned(),
+        _ => "HTTP request failed".to_owned(),
+    }
+}
+
+/// Writes `bytes` to `<base_path>/public/<relative_path>` by opening the trusted `base_path` once
+/// and descending through `public` and every child directory using atomic no-follow directory
+/// opens (`open_dir_nofollow`), creating the temporary file exclusively (`create_new(true)`), and
+/// renaming atomically inside the leaf directory handle.
 fn write_anchored_atomically(base_path: &Path, relative_path: &str, bytes: &[u8]) -> Result<(), Error> {
     let clean = validate_local_asset_path(relative_path)?;
-    let public_root = base_path.join("public");
-
-    // Ensure `<base_path>/public` exists and is not itself a symlink.
-    match std::fs::symlink_metadata(&public_root) {
-        Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.is_dir() {
-                return Err(Error::Io {
-                    path: public_root,
-                    reason: "refusing to write into symlink or non-directory public root".to_owned(),
-                });
-            }
-        }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            std::fs::create_dir_all(&public_root).map_err(|io_err| Error::Io {
-                path: public_root.clone(),
-                reason: io_err.to_string(),
-            })?;
-        }
-        Err(err) => {
-            return Err(Error::Io {
-                path: public_root,
-                reason: err.to_string(),
-            });
-        }
-    }
-
-    let mut current_dir =
-        Dir::open_ambient_dir(&public_root, cap_std::ambient_authority()).map_err(|err| Error::Io {
-            path: public_root.clone(),
+    let base_dir =
+        Dir::open_ambient_dir(base_path, cap_std::ambient_authority()).map_err(|err| Error::Io {
+            path: base_path.to_path_buf(),
             reason: err.to_string(),
         })?;
+
+    let public_root = base_path.join("public");
+    let mut current_dir = open_child_dir_nofollow(&base_dir, "public", true).map_err(|err| Error::Io {
+        path: public_root.clone(),
+        reason: format!("unable to open non-symlink public directory: {err}"),
+    })?;
 
     let segments: Vec<&str> = clean.split('/').collect();
     let Some((file_name, parent_segments)) = segments.split_last() else {
@@ -359,34 +354,12 @@ fn write_anchored_atomically(base_path: &Path, relative_path: &str, bytes: &[u8]
         });
     };
 
-    let mut walked = public_root.clone();
+    let mut walked = public_root;
     for segment in parent_segments {
         walked.push(segment);
-        match current_dir.symlink_metadata(segment) {
-            Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.is_dir() {
-                    return Err(Error::Io {
-                        path: walked,
-                        reason: "refusing to traverse symlink or non-directory inside public/".to_owned(),
-                    });
-                }
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                current_dir.create_dir(segment).map_err(|io_err| Error::Io {
-                    path: walked.clone(),
-                    reason: io_err.to_string(),
-                })?;
-            }
-            Err(err) => {
-                return Err(Error::Io {
-                    path: walked,
-                    reason: err.to_string(),
-                });
-            }
-        }
-        current_dir = current_dir.open_dir(segment).map_err(|err| Error::Io {
+        current_dir = open_child_dir_nofollow(&current_dir, segment, true).map_err(|err| Error::Io {
             path: walked.clone(),
-            reason: err.to_string(),
+            reason: format!("unable to open non-symlink directory segment `{segment}`: {err}"),
         })?;
     }
 

@@ -19,7 +19,7 @@ Map `mll-lab/laravel-graphiql` v4.2.0 configuration, classes, and commands to `l
 | `GraphiQLAsset::publicPath($path)` | `laravel_rust_graphiql::assets::public_path(&base_path, path)` |
 | `GraphiQLAsset::localURL($path)` | `laravel_rust_graphiql::assets::local_url_for_config(&config, path)` (honors `ASSET_URL`) |
 | `php artisan graphiql:download-assets` | `cargo run -- graphiql:download-assets` (`DownloadAssetsCommand`) |
-| `vendor:publish --tag=graphiql-view` | Register `views.namespace("graphiql", ...)` with `index.html` or use `PageOptions` |
+| `vendor:publish --tag=graphiql-view` | Place `resources/views/vendor/graphiql/index.html` (auto-registered) or use `PageOptions` |
 
 ## Before and after
 
