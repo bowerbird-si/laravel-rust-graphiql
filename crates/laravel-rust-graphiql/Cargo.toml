@@ -14,7 +14,23 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 
+[features]
+default = []
+## Enables Laravel's built-in MiniJinja view engine for custom `graphiql::index` view overrides.
+minijinja = ["laravel-rust/minijinja"]
+
 [dependencies]
+laravel-rust = { workspace = true }
+laravel-rust-graphiql-core = { version = "0.1.0", path = "../laravel-rust-graphiql-core" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "time"] }
+
+[dev-dependencies]
+laravel-rust = { version = "0.3", default-features = false, features = ["minijinja"] }
+# 1.0.157 is the first version without RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+serde_json = "1.0.157"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

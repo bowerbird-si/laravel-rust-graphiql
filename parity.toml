@@ -29,7 +29,7 @@ count = 30
 source = "self"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-12
 
 # ------------------------------------------------------------------------------
@@ -39,9 +39,12 @@ verified = 2026-12-12
 [[ability]]
 id = "config.enabled"
 upstream = "config('graphiql.enabled') / GRAPHIQL_ENABLED (PHP defaults to true in all environments)"
-status = "planned"
+status = "diverged"
 core = true
+reason = "PHP enables GraphiQL in every environment including production unless GRAPHIQL_ENABLED=false. When GRAPHIQL_ENABLED is unset, the port enables routes only in APP_ENV=local and disables them outside local (opt-in in production, staging, testing, and custom environments)."
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::config_enabled_defaults_disabled_outside_local_and_respects_env_overrides",
+  "crates/laravel-rust-graphiql/src/config.rs::enabled_defaults_to_local_only_and_obeys_explicit_override",
   "conformance/fixtures/config.json#config:enabled-env-true",
   "conformance/fixtures/config.json#config:enabled-env-false",
   "conformance/fixtures/config.json#config:enabled-unset-in-production",
@@ -50,27 +53,31 @@ tests = [
 [[ability]]
 id = "config.routes.default"
 upstream = "Default config('graphiql.routes') entry for '/graphiql' (name, endpoint, subscription-endpoint)"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::config_defaults_and_subscription_env_match_php",
   "conformance/fixtures/config.json#config:defaults",
 ]
 
 [[ability]]
 id = "config.routes.multiple"
 upstream = "Multiple configured entries in config('graphiql.routes') targeting distinct GraphQL endpoints"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::routes_registration_multiple_and_disabled_match_php",
   "conformance/fixtures/config.json#config:multiple-routes",
 ]
 
 [[ability]]
 id = "config.route.endpoint"
 upstream = "routes.<uri>.endpoint (default '/graphql')"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::config_defaults_and_subscription_env_match_php",
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::rendered_custom_endpoints_and_local_assets_match_php_facts",
   "conformance/fixtures/config.json#config:defaults",
   "conformance/fixtures/render.json#render:custom-endpoints",
 ]
@@ -78,9 +85,11 @@ tests = [
 [[ability]]
 id = "config.route.subscription-endpoint"
 upstream = "routes.<uri>.subscription-endpoint / GRAPHIQL_SUBSCRIPTION_ENDPOINT (default null)"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::config_defaults_and_subscription_env_match_php",
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::rendered_custom_endpoints_and_local_assets_match_php_facts",
   "conformance/fixtures/config.json#config:subscription-endpoint-env",
   "conformance/fixtures/render.json#render:custom-endpoints",
 ]
@@ -92,9 +101,10 @@ tests = [
 [[ability]]
 id = "route.registration"
 upstream = "src/routes.php registers GET routes for each configured path when enabled and none when disabled"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::routes_registration_multiple_and_disabled_match_php",
   "conformance/fixtures/routes.json#route:default-registered",
   "conformance/fixtures/routes.json#route:disabled-not-registered",
   "conformance/fixtures/routes.json#route:multiple-routes",
@@ -103,45 +113,52 @@ tests = [
 [[ability]]
 id = "route.name"
 upstream = "routes.<uri>.name ($actions['as'], default 'graphiql')"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Laravel for Rust 0.3 identifies routes by handler function rather than string route names, so routes cannot register string names in the router. RouteConfig::name preserves the configured name (default 'graphiql') for configuration parity and GraphiQLConfig::route_by_name() lookup."
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::routes_registration_multiple_and_disabled_match_php",
   "conformance/fixtures/routes.json#route:name-custom",
 ]
 
 [[ability]]
 id = "route.middleware"
 upstream = "routes.<uri>.middleware attaches route middleware (such as 'web' or custom middleware)"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::route_middleware_csp_nonce_and_web_csrf_work_end_to_end",
   "conformance/fixtures/routes.json#route:middleware-attached",
 ]
 
 [[ability]]
 id = "route.prefix"
 upstream = "routes.<uri>.prefix ($actions['prefix'])"
-status = "planned"
+status = "diverged"
 core = false
+reason = "In PHP 4.2.0, configuring prefix='admin' on '/graphiql' registers '/admin/graphiql' on the router, but GraphiQLController re-queries config('graphiql.routes./admin/graphiql') and returns 404. The Rust port binds each route's configuration directly to its handler, so prefixed routes return 200 and render normally."
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::route_prefix_serves_200_fixing_php_controller_lookup_bug",
   "conformance/fixtures/routes.json#route:prefix",
 ]
 
 [[ability]]
 id = "route.domain"
 upstream = "routes.<uri>.domain ($actions['domain'])"
-status = "planned"
+status = "covered"
 core = false
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::route_domain_and_path_normalization_match_php",
   "conformance/fixtures/routes.json#route:domain",
 ]
 
 [[ability]]
 id = "route.path-normalization"
 upstream = "GraphiQLController::__invoke normalizes '/', '/graphiql', and trailing slashes and returns 404 for unknown paths"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::route_domain_and_path_normalization_match_php",
   "conformance/fixtures/routes.json#route:path-root",
   "conformance/fixtures/routes.json#route:path-trailing-slash",
   "conformance/fixtures/routes.json#route:path-unconfigured-404",
@@ -185,15 +202,17 @@ tests = [
   "crates/laravel-rust-graphiql-core/tests/conformance.rs::escaping_and_url_scheme_validation_harden_php_behavior",
   "crates/laravel-rust-graphiql-core/src/render.rs::escapes_title_endpoints_headers_and_csrf_without_script_breakout",
   "crates/laravel-rust-graphiql-core/src/render.rs::renders_csp_nonce_on_all_styles_stylesheets_and_scripts",
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::route_middleware_csp_nonce_and_web_csrf_work_end_to_end",
   "conformance/fixtures/render.json#render:escaping-special-chars",
 ]
 
 [[ability]]
 id = "view.namespace"
 upstream = "GraphiQLServiceProvider::loadViewsFrom registers the 'graphiql' view namespace so apps can override 'graphiql::index'"
-status = "planned"
+status = "covered"
 core = false
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::custom_graphiql_view_namespace_override_matches_php",
   "conformance/fixtures/render.json#render:custom-view-override",
   "conformance/fixtures/routes.json#provider:publishes-and-views",
 ]
@@ -231,6 +250,7 @@ status = "covered"
 core = true
 tests = [
   "crates/laravel-rust-graphiql-core/tests/conformance.rs::asset_local_fallback_matches_php_override_and_partial_rules",
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::local_assets_public_path_and_local_url_match_php",
   "conformance/fixtures/assets.json#asset:available-cdn-fallback",
   "conformance/fixtures/assets.json#asset:available-local-override",
   "conformance/fixtures/assets.json#asset:available-partial-local",
@@ -239,28 +259,34 @@ tests = [
 [[ability]]
 id = "asset.public-path"
 upstream = "GraphiQLAsset::publicPath($path) resolves <base_path>/public/<path>"
-status = "planned"
+status = "covered"
 core = false
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::local_assets_public_path_and_local_url_match_php",
+  "crates/laravel-rust-graphiql/src/assets.rs::public_path_joins_under_public_and_rejects_traversal",
   "conformance/fixtures/assets.json#asset:public-path",
 ]
 
 [[ability]]
 id = "asset.local-url"
 upstream = "GraphiQLAsset::localURL($path) builds the application asset URL for a local file"
-status = "planned"
+status = "covered"
 core = false
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::local_assets_public_path_and_local_url_match_php",
+  "crates/laravel-rust-graphiql/src/assets.rs::local_url_with_origin_formats_http_and_https_urls",
   "conformance/fixtures/assets.json#asset:local-url",
 ]
 
 [[ability]]
 id = "command.download-assets"
 upstream = "DownloadAssetsCommand (graphiql:download-assets) downloads all seven assets to public/vendor/graphiql/ with 30s timeout and [1s, 2s, 4s] retries"
-status = "planned"
+status = "covered"
 core = true
 tests = [
   "crates/laravel-rust-graphiql-core/tests/conformance.rs::download_order_matches_php_command_fixture",
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::download_assets_command_downloads_verifies_sri_and_retries",
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::download_assets_rejects_sri_mismatch_oversize_and_http_urls",
   "conformance/fixtures/assets.json#command:download-assets-metadata",
 ]
 
@@ -271,9 +297,11 @@ tests = [
 [[ability]]
 id = "provider.register-and-boot"
 upstream = "GraphiQLServiceProvider merges config, registers graphiql:download-assets command, loads views, and conditionally registers routes"
-status = "planned"
+status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::routes_registration_multiple_and_disabled_match_php",
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::download_assets_command_downloads_verifies_sri_and_retries",
   "conformance/fixtures/routes.json#provider:publishes-and-views",
 ]
 
