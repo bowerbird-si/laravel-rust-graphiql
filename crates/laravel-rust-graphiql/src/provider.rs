@@ -47,6 +47,8 @@ impl ServiceProvider for GraphiQLServiceProvider {
 
     fn register(&self, app: &mut Registrar) {
         app.commands().add::<DownloadAssetsCommand>();
+        app.views()
+            .namespace("graphiql", "resources/views/vendor/graphiql");
 
         let app_config = app.config();
         let graphiql = app_config.section::<GraphiQLConfig>().clone();

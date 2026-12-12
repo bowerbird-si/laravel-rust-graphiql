@@ -87,6 +87,12 @@
             }
         },
         {
+            "id": "render:omitted-endpoint",
+            "status": 200,
+            "fetcher_url": "",
+            "fetcher_subscription_url": ""
+        },
+        {
             "id": "render:local-assets",
             "status": 200,
             "facts": {

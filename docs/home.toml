@@ -6,7 +6,7 @@ install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-graphiql
 
 [[feature]]
 title = "PHP is the oracle"
-text = "Tested against 30 deterministic fixtures generated directly from mll-lab/laravel-graphiql v4.2.0 on Laravel 13. All 24 upstream abilities are covered or explicitly documented as divergences."
+text = "Tested against 31 deterministic fixtures generated directly from mll-lab/laravel-graphiql v4.2.0 on Laravel 13. All 24 upstream abilities are covered or explicitly documented as divergences."
 
 [[feature]]
 title = "Pinned CDN assets with SRI"

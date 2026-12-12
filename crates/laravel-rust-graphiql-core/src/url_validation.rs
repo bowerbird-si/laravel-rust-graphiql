@@ -187,10 +187,13 @@ impl AssetUrl {
         Ok(Self(value))
     }
 
-    /// Whether this URL uses `https://`.
+    /// Whether this URL uses `https://` (case-insensitive per RFC 3986).
     #[must_use]
     pub fn is_https(&self) -> bool {
-        self.0.starts_with("https://") || self.0.starts_with("HTTPS://")
+        self.0
+            .as_bytes()
+            .get(..8)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"https://"))
     }
 
     /// Whether this URL is an absolute `http://` or `https://` URL.
@@ -478,6 +481,19 @@ mod tests {
         assert!(EndpointUrl::parse("/api/v1/graphql?foo=bar").is_ok());
         assert!(EndpointUrl::parse("http://localhost:8000/graphql").is_ok());
         assert!(EndpointUrl::parse("https://api.example.com/graphql").is_ok());
+        assert!(
+            AssetUrl::parse("Https://cdn.example.com/app.js")
+                .unwrap()
+                .is_https()
+        );
+        assert!(
+            !AssetUrl::parse("http://cdn.example.com/app.js")
+                .unwrap()
+                .is_https()
+        );
+        assert!(!AssetUrl::parse("/vendor/graphiql/app.js").unwrap().is_https());
+        // Multi-byte UTF-8 straddling byte index 8 must never panic.
+        assert!(!AssetUrl::parse("/a:????Ѓpath").unwrap().is_https());
 
         for bad in [
             "",

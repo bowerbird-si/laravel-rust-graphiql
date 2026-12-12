@@ -11,6 +11,7 @@ cargo-fuzz = true
 laravel-rust-graphiql-core = { path = "../crates/laravel-rust-graphiql-core" }
 libfuzzer-sys = "0.4"
 serde_json = "1.0.157"
+url = "2"
 
 [[bin]]
 name = "urls_and_sri"

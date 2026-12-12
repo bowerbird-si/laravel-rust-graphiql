@@ -4,24 +4,25 @@ End-to-end recipes for session CSRF authentication, strict CSP nonces, multiple 
 
 ## Session authentication with CSRF
 
-**Goal:** Serve GraphiQL to signed-in browser users against a session-authenticated GraphQL API
-that requires an `X-CSRF-TOKEN` header.
+**Goal:** Serve GraphiQL only to signed-in browser users against a session-authenticated GraphQL
+API that requires an `X-CSRF-TOKEN` header.
 
-**Setup:** Put the GraphiQL route in the `web` middleware group, enable `.with_csrf(true)`, and
-attach your authentication middleware.
+**Setup:** Configure `APP_KEY` in `.env` (or your environment), put the GraphiQL route in the `web`
+middleware group, enable `.with_csrf(true)`, and attach session-backed authentication middleware
+(such as `laravel::auth::Authenticate` or a middleware that checks the signed-in session state).
 
 ```rust
 use laravel::Application;
-use laravel::config::Env;
 use laravel::http::{Middleware, Next, Request, Response};
 use laravel_rust_graphiql::{EndpointUrl, GraphiQLConfig, GraphiQLServiceProvider, RouteConfig};
 
 #[derive(Clone)]
-struct RequireDeveloperHeader;
+struct RequireSignedInSession;
 
-impl Middleware for RequireDeveloperHeader {
+impl Middleware for RequireSignedInSession {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
-        if request.header("x-dev-access") != Some("allowed") {
+        let session = request.session()?;
+        if session.get::<u64>("user_id").is_none() {
             return Err(laravel::abort(403));
         }
         Ok(next.run(request).await)
@@ -29,11 +30,8 @@ impl Middleware for RequireDeveloperHeader {
 }
 
 fn app_with_session_csrf() -> Application {
+    // Loads APP_ENV and APP_KEY from the process environment / .env file.
     Application::configure()
-        .replace_env(Env::from_iter([
-            ("APP_ENV", "local"),
-            ("APP_KEY", "base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="),
-        ]))
         .with_providers(|providers| {
             providers.add(GraphiQLServiceProvider::new());
         })
@@ -44,7 +42,7 @@ fn app_with_session_csrf() -> Application {
                     .endpoint(EndpointUrl::parse("/graphql").unwrap())
                     .web()
                     .with_csrf(true)
-                    .middleware(RequireDeveloperHeader),
+                    .middleware(RequireSignedInSession),
             ]);
         })
         .create()

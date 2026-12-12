@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use laravel::Application;
 use laravel::config::Env;
@@ -17,10 +18,12 @@ use laravel::http::{Middleware, Next, Request, Response, client};
 use laravel::testing::{MakesConsoleRequests, MakesHttpRequests};
 use laravel_rust_graphiql::assets::{local_url_with_origin, public_path};
 use laravel_rust_graphiql::{
-    Asset, AssetKind, AssetUrl, Assets, EndpointUrl, GraphiQLConfig, GraphiQLServiceProvider, RouteConfig,
-    SriAlgorithm, SriHash, SubscriptionUrl, normalize_path,
+    Asset, AssetKind, AssetUrl, Assets, EndpointUrl, Error, GraphiQLConfig, GraphiQLServiceProvider,
+    RouteConfig, SriAlgorithm, SriHash, SubscriptionUrl, download_assets, normalize_path,
 };
 use serde_json::Value;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpListener;
 
 const TEST_APP_KEY: &str = "base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
@@ -164,6 +167,22 @@ async fn config_defaults_and_subscription_env_match_php() {
     let resp = app_with_sub.get("/graphiql").await;
     resp.assert_ok()
         .assert_see(&format!(r#"subscriptionUrl: "{expected_sub}""#));
+
+    // Omitted endpoint divergence: PHP renders an empty URL string for custom routes that omit
+    // `endpoint`, whereas Rust `RouteConfig::new` defaults to `/graphql`.
+    let render_cases = load_fixture_cases("render.json");
+    let omitted_id = "render:omitted-endpoint";
+    assert_eq!(
+        render_cases[omitted_id]["fetcher_url"].as_str(),
+        Some(""),
+        "{omitted_id}: PHP fixture renders empty fetcher URL when endpoint is omitted"
+    );
+    let custom_route = RouteConfig::new("/custom-no-endpoint");
+    assert_eq!(
+        custom_route.endpoint.as_str(),
+        "/graphql",
+        "{omitted_id}: Rust RouteConfig::new defaults endpoint to /graphql"
+    );
 }
 
 #[tokio::test]
@@ -495,6 +514,8 @@ async fn custom_graphiql_view_namespace_override_matches_php() {
     )
     .unwrap();
 
+    // Note: no `.with_views(...)` call here — GraphiQLServiceProvider registers the `graphiql`
+    // namespace automatically at `resources/views/vendor/graphiql`.
     let app = Application::configure()
         .replace_env(base_env(&[
             ("APP_ENV", "local"),
@@ -502,9 +523,6 @@ async fn custom_graphiql_view_namespace_override_matches_php() {
         ]))
         .with_providers(|providers| {
             providers.add(GraphiQLServiceProvider::new());
-        })
-        .with_views(|views, _| {
-            views.namespace("graphiql", "resources/views/vendor/graphiql");
         })
         .with_config(|config, _| {
             let graphiql = config.section_mut::<GraphiQLConfig>();
@@ -554,6 +572,13 @@ async fn local_assets_public_path_and_local_url_match_php() {
         cases[local_url_id]["https_custom"].as_str().unwrap(),
         "{local_url_id}: https custom origin mismatch"
     );
+    let asset_root = cases[local_url_id]["asset_url_root"].as_str().unwrap();
+    let expected_asset_url = cases[local_url_id]["with_asset_url"].as_str().unwrap();
+    assert_eq!(
+        local_url_with_origin(asset_root, input).unwrap().as_str(),
+        expected_asset_url,
+        "{local_url_id}: ASSET_URL root mismatch"
+    );
 
     // Create all 7 local assets and verify HTTP response serves local URLs without CDN SRI.
     for kind in AssetKind::ALL_DOWNLOAD_ORDER {
@@ -587,6 +612,23 @@ async fn local_assets_public_path_and_local_url_match_php() {
         !body.contains("integrity="),
         "locally served files should omit cross-origin CDN SRI hashes"
     );
+
+    // When ASSET_URL is set, local assets resolve against ASSET_URL just like PHP's asset().
+    let asset_url_app = Application::configure()
+        .replace_env(base_env(&[
+            ("APP_ENV", "local"),
+            ("APP_BASE_PATH", temp.path().to_str().unwrap()),
+            ("ASSET_URL", asset_root),
+        ]))
+        .with_providers(|providers| {
+            providers.add(GraphiQLServiceProvider::new());
+        })
+        .create();
+    let asset_url_body = asset_url_app.get("/graphiql").await.assert_ok().text();
+    assert!(
+        asset_url_body.contains(expected_asset_url),
+        "{local_url_id}: expected HTTP response to use ASSET_URL `{expected_asset_url}`"
+    );
 }
 
 #[tokio::test]
@@ -597,6 +639,24 @@ async fn download_assets_command_downloads_verifies_sri_and_retries() {
         cases[cmd_id]["name"].as_str(),
         Some("graphiql:download-assets"),
         "{cmd_id}: command name"
+    );
+    // Assert shipped Rust timeout and retry backoff defaults match PHP's DownloadAssetsCommand.
+    let defaults = GraphiQLConfig::default();
+    let php_timeout_secs = cases[cmd_id]["timeout_seconds"].as_u64().unwrap();
+    let php_backoff_ms: Vec<u64> = cases[cmd_id]["retry_backoff_ms"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap())
+        .collect();
+    assert_eq!(
+        Duration::from(defaults.download_timeout),
+        Duration::from_secs(php_timeout_secs),
+        "{cmd_id}: default download_timeout mismatch"
+    );
+    assert_eq!(
+        defaults.download_retry_backoff_ms, php_backoff_ms,
+        "{cmd_id}: default download_retry_backoff_ms mismatch"
     );
 
     let temp = TempDirGuard::new("download-cmd");
@@ -779,4 +839,243 @@ async fn download_assets_rejects_sri_mismatch_oversize_and_http_urls() {
         .await
         .assert_failed()
         .assert_error_output_contains("non-HTTPS");
+}
+
+#[tokio::test]
+async fn download_assets_enforces_sri_preflight_redirects_deadlines_and_symlink_safety() {
+    // 1. Missing SRI hash with verify_download_integrity=true fails BEFORE any HTTP request.
+    let preflight_temp = TempDirGuard::new("preflight-sri");
+    let mut missing_sri_assets = Assets::cdn();
+    missing_sri_assets.plugin_explorer_js =
+        Asset::new(AssetUrl::parse("https://cdn.example.test/explorer.js").unwrap());
+
+    let preflight_app = Application::configure()
+        .replace_env(base_env(&[
+            ("APP_ENV", "local"),
+            ("APP_BASE_PATH", preflight_temp.path().to_str().unwrap()),
+        ]))
+        .with_providers(|providers| {
+            providers.add(GraphiQLServiceProvider::new());
+        })
+        .with_config(move |config, _| {
+            let graphiql = config.section_mut::<GraphiQLConfig>();
+            graphiql.assets = missing_sri_assets.clone();
+            graphiql.download_retry_backoff_ms = vec![];
+        })
+        .create();
+
+    let request_count = Arc::new(AtomicUsize::new(0));
+    let count_cb = Arc::clone(&request_count);
+    preflight_app
+        .scope(async || {
+            let _fake = client::fake()
+                .prevent_stray_requests()
+                .with("*", move |_: &client::Request| {
+                    count_cb.fetch_add(1, Ordering::SeqCst);
+                    client::response().status(200).body("should-not-be-fetched")
+                });
+            let cfg = preflight_app.config().section::<GraphiQLConfig>().clone();
+            let err = download_assets(&cfg, preflight_temp.path()).await.unwrap_err();
+            assert!(
+                matches!(err, Error::MissingIntegrityHash { .. }),
+                "expected MissingIntegrityHash, got {err:?}"
+            );
+        })
+        .await;
+    assert_eq!(
+        request_count.load(Ordering::SeqCst),
+        0,
+        "preflight must reject missing SRI hashes before sending any HTTP request"
+    );
+
+    // 2. Diagnostic URL sanitization strips userinfo, query, and fragment on failure.
+    let redact_temp = TempDirGuard::new("redact-url");
+    let mut secret_url_assets = Assets::cdn();
+    secret_url_assets.react_js = Asset::with_integrity(
+        AssetUrl::parse("http://user:TOPSECRET@cdn.example.test/react.js?sig=QUERYSECRET#FRAG").unwrap(),
+        SriHash::compute(SriAlgorithm::Sha384, b"x"),
+    );
+    let mut redact_cfg = GraphiQLConfig::default();
+    redact_cfg.assets = secret_url_assets;
+    let redact_err = download_assets(&redact_cfg, redact_temp.path())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(!redact_err.contains("TOPSECRET"));
+    assert!(!redact_err.contains("QUERYSECRET"));
+    assert!(!redact_err.contains("FRAG"));
+    assert!(redact_err.contains("http://cdn.example.test/react.js"));
+
+    // 3. HTTP redirects are refused by default.
+    let redirect_temp = TempDirGuard::new("redirect-refused");
+    let redirect_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let redirect_addr = redirect_listener.local_addr().unwrap();
+    let redirect_server = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = redirect_listener.accept().await {
+            let mut req_buf = [0u8; 1024];
+            let _ = sock.read(&mut req_buf).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 302 Found\r\nLocation: https://internal.example.test/secret\r\nContent-Length: 0\r\n\r\n",
+                )
+                .await;
+        }
+    });
+    let mut redirect_assets = Assets::cdn();
+    redirect_assets.react_js =
+        Asset::new(AssetUrl::parse(format!("http://{redirect_addr}/react.js")).unwrap());
+    let redirect_app = Application::configure()
+        .replace_env(base_env(&[
+            ("APP_ENV", "local"),
+            ("APP_BASE_PATH", redirect_temp.path().to_str().unwrap()),
+        ]))
+        .with_providers(|providers| {
+            providers.add(GraphiQLServiceProvider::new());
+        })
+        .with_config(move |config, _| {
+            let graphiql = config.section_mut::<GraphiQLConfig>();
+            graphiql.assets = redirect_assets.clone();
+            graphiql.verify_download_integrity = false;
+            graphiql.allow_insecure_download_http = true;
+            graphiql.download_retry_backoff_ms = vec![];
+        })
+        .create();
+    let redirect_err = redirect_app
+        .scope(async || {
+            let cfg = redirect_app.config().section::<GraphiQLConfig>().clone();
+            download_assets(&cfg, redirect_temp.path()).await.unwrap_err()
+        })
+        .await;
+    let _ = redirect_server.await;
+    assert!(
+        matches!(redirect_err, Error::DownloadFailed { .. }),
+        "expected redirect to fail, got {redirect_err:?}"
+    );
+
+    // 4. Whole-attempt wall-clock deadline cuts off slow-drip responses.
+    let slow_temp = TempDirGuard::new("slow-drip");
+    let slow_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let slow_addr = slow_listener.local_addr().unwrap();
+    let slow_server = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = slow_listener.accept().await {
+            let mut req_buf = [0u8; 1024];
+            let _ = sock.read(&mut req_buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n")
+                .await;
+            for _ in 0..25 {
+                if sock.write_all(b"a").await.is_err() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(120)).await;
+            }
+        }
+    });
+    let mut slow_assets = Assets::cdn();
+    slow_assets.react_js = Asset::new(AssetUrl::parse(format!("http://{slow_addr}/slow.js")).unwrap());
+    let slow_app = Application::configure()
+        .replace_env(base_env(&[
+            ("APP_ENV", "local"),
+            ("APP_BASE_PATH", slow_temp.path().to_str().unwrap()),
+        ]))
+        .with_providers(|providers| {
+            providers.add(GraphiQLServiceProvider::new());
+        })
+        .with_config(move |config, _| {
+            let graphiql = config.section_mut::<GraphiQLConfig>();
+            graphiql.assets = slow_assets.clone();
+            graphiql.verify_download_integrity = false;
+            graphiql.allow_insecure_download_http = true;
+            graphiql.download_timeout = Duration::from_secs(1).into();
+            graphiql.download_retry_backoff_ms = vec![];
+        })
+        .create();
+    let started = Instant::now();
+    let slow_err = slow_app
+        .scope(async || {
+            let cfg = slow_app.config().section::<GraphiQLConfig>().clone();
+            download_assets(&cfg, slow_temp.path()).await.unwrap_err()
+        })
+        .await;
+    slow_server.abort();
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "whole-attempt deadline must bound slow-drip transfer"
+    );
+    assert!(
+        slow_err.to_string().contains("timed out"),
+        "expected timeout error, got: {slow_err}"
+    );
+
+    // 5. Symlinked parent directory or target file inside public/ is refused without escaping.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+
+        let outside = TempDirGuard::new("outside-target");
+        let sentinel = outside.path().join("do-not-touch.txt");
+        std::fs::write(&sentinel, "original").unwrap();
+
+        // 5a: Symlinked parent directory `public/vendor/graphiql -> outside`.
+        let sym_dir_app_base = TempDirGuard::new("symlink-parent");
+        let vendor_dir = sym_dir_app_base.path().join("public/vendor");
+        std::fs::create_dir_all(&vendor_dir).unwrap();
+        symlink(outside.path(), vendor_dir.join("graphiql")).unwrap();
+
+        let body = b"/* react */".to_vec();
+        let mut sym_assets = Assets::cdn();
+        sym_assets.react_js = Asset::with_integrity(
+            AssetUrl::parse("https://cdn.example.test/react.js").unwrap(),
+            SriHash::compute(SriAlgorithm::Sha384, &body),
+        );
+        let sym_app = Application::configure()
+            .replace_env(base_env(&[
+                ("APP_ENV", "local"),
+                ("APP_BASE_PATH", sym_dir_app_base.path().to_str().unwrap()),
+            ]))
+            .with_providers(|providers| {
+                providers.add(GraphiQLServiceProvider::new());
+            })
+            .with_config(move |config, _| {
+                let graphiql = config.section_mut::<GraphiQLConfig>();
+                graphiql.assets = sym_assets.clone();
+                graphiql.download_retry_backoff_ms = vec![];
+            })
+            .create();
+        let sym_dir_err = sym_app
+            .scope(async || {
+                let _fake = client::fake()
+                    .prevent_stray_requests()
+                    .with("*", client::response().status(200).body(body.clone()));
+                let cfg = sym_app.config().section::<GraphiQLConfig>().clone();
+                download_assets(&cfg, sym_dir_app_base.path()).await.unwrap_err()
+            })
+            .await;
+        assert!(
+            matches!(sym_dir_err, Error::Io { .. }) && sym_dir_err.to_string().contains("symlink"),
+            "expected symlink refusal for parent dir, got {sym_dir_err:?}"
+        );
+        assert!(!outside.path().join("react.production.min.js").exists());
+
+        // 5b: Symlinked target file `public/vendor/graphiql/react.production.min.js -> sentinel`.
+        let sym_file_app_base = TempDirGuard::new("symlink-file");
+        let graphiql_dir = sym_file_app_base.path().join("public/vendor/graphiql");
+        std::fs::create_dir_all(&graphiql_dir).unwrap();
+        symlink(&sentinel, graphiql_dir.join("react.production.min.js")).unwrap();
+
+        let sym_file_err = sym_app
+            .scope(async || {
+                let _fake = client::fake()
+                    .prevent_stray_requests()
+                    .with("*", client::response().status(200).body(body.clone()));
+                let cfg = sym_app.config().section::<GraphiQLConfig>().clone();
+                download_assets(&cfg, sym_file_app_base.path()).await.unwrap_err()
+            })
+            .await;
+        assert!(
+            matches!(sym_file_err, Error::Io { .. }) && sym_file_err.to_string().contains("symlink"),
+            "expected symlink refusal for target file, got {sym_file_err:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&sentinel).unwrap(), "original");
+    }
 }

@@ -8,16 +8,16 @@ use laravel::console::{Console, clap, command};
 use crate::GraphiQLConfig;
 use crate::download::download_assets;
 
-/// Download the newest version of the GraphiQL assets to serve them locally.
+/// Download the configured GraphiQL assets to serve them locally.
 ///
-/// Downloads all seven GraphiQL 4, React 18, Plugin Explorer 4, and favicon assets into
+/// Downloads all seven configured GraphiQL 4, React 18, Plugin Explorer 4, and favicon assets into
 /// `public/vendor/graphiql/`, verifying Subresource Integrity digests before writing each file.
 ///
 /// PHP equivalent: `php artisan graphiql:download-assets` (`MLL\GraphiQL\DownloadAssetsCommand`).
 #[derive(Debug, clap::Parser)]
 #[command(
     name = "graphiql:download-assets",
-    about = "Download the newest version of the GraphiQL assets to serve them locally."
+    about = "Download the configured GraphiQL assets to serve them locally."
 )]
 pub struct DownloadAssetsCommand;
 

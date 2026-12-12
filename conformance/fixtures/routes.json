@@ -174,7 +174,8 @@
                 "https": "https://api.example.com/graphql",
                 "wss": "wss://api.example.com/graphql",
                 "javascript": "javascript:alert(1)"
-            }
+            },
+            "javascript_filter_validate_url": false
         },
         {
             "id": "provider:publishes-and-views",

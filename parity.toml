@@ -25,7 +25,7 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 30
+count = 31
 source = "self"
 
 [parity]
@@ -72,14 +72,16 @@ tests = [
 
 [[ability]]
 id = "config.route.endpoint"
-upstream = "routes.<uri>.endpoint (default '/graphql')"
-status = "covered"
+upstream = "routes.<uri>.endpoint (default '/graphql' on the default route; omitted key on custom routes renders empty url '')"
+status = "diverged"
 core = true
+reason = "The default route points to '/graphql' just like PHP, but when a custom route omits 'endpoint' in PHP, GraphiQLController passes null and renders an empty fetcher URL ''. Rust's RouteConfig::new defaults every route's endpoint to '/graphql' and requires a valid non-empty EndpointUrl."
 tests = [
   "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::config_defaults_and_subscription_env_match_php",
   "crates/laravel-rust-graphiql-core/tests/conformance.rs::rendered_custom_endpoints_and_local_assets_match_php_facts",
   "conformance/fixtures/config.json#config:defaults",
   "conformance/fixtures/render.json#render:custom-endpoints",
+  "conformance/fixtures/render.json#render:omitted-endpoint",
 ]
 
 [[ability]]
@@ -169,7 +171,7 @@ id = "controller.maybe-url"
 upstream = "GraphiQLController::maybeURL(?string $endpoint) preserves relative paths and absolute URLs"
 status = "diverged"
 core = true
-reason = "PHP accepts any FILTER_VALIDATE_URL string including javascript: URIs. The port preserves relative paths and valid http(s)/ws(s) URLs while rejecting unsafe schemes (javascript:, data:, vbscript:), protocol-relative URLs, and ASCII control characters."
+reason = "PHP's maybeURL() passes values that fail FILTER_VALIDATE_URL (including javascript:alert(1) on PHP 8.5) unchanged through its fallback branch straight into the view. The port preserves root-relative paths and valid http(s)/ws(s) URLs while rejecting unsafe schemes (javascript:, data:, vbscript:), protocol-relative URLs, and ASCII control characters."
 tests = [
   "crates/laravel-rust-graphiql-core/tests/conformance.rs::escaping_and_url_scheme_validation_harden_php_behavior",
   "conformance/fixtures/routes.json#controller:maybe-url",
@@ -197,7 +199,7 @@ id = "view.escaping"
 upstream = "views/index.blade.php interpolates $url and $subscriptionUrl with Blade HTML escaping inside <script>"
 status = "diverged"
 core = true
-reason = "Blade HTML escaping puts HTML entities into JavaScript string literals and leaves backslashes unescaped, allowing script breakout. The port HTML-escapes HTML text and attributes, JSON/JS-escapes values inside <script> (including <, >, &, ', U+2028, U+2029), and applies CSP nonces when configured."
+reason = "Blade HTML escaping emits HTML entities (&#039;, &amp;, &lt;/script&gt;) inside the single-quoted JavaScript string literal while leaving backslashes unescaped, corrupting URL values and risking malformed JavaScript when a trailing backslash escapes the closing quote. The port HTML-escapes HTML text and attributes, JSON/JS-escapes values inside <script> (including <, >, &, ', U+2028, U+2029), and applies CSP nonces when configured."
 tests = [
   "crates/laravel-rust-graphiql-core/tests/conformance.rs::escaping_and_url_scheme_validation_harden_php_behavior",
   "crates/laravel-rust-graphiql-core/src/render.rs::escapes_title_endpoints_headers_and_csrf_without_script_breakout",
@@ -274,7 +276,7 @@ status = "covered"
 core = false
 tests = [
   "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::local_assets_public_path_and_local_url_match_php",
-  "crates/laravel-rust-graphiql/src/assets.rs::local_url_with_origin_formats_http_and_https_urls",
+  "crates/laravel-rust-graphiql/src/assets.rs::local_url_with_origin_formats_http_https_and_asset_root_urls",
   "conformance/fixtures/assets.json#asset:local-url",
 ]
 
@@ -287,6 +289,7 @@ tests = [
   "crates/laravel-rust-graphiql-core/tests/conformance.rs::download_order_matches_php_command_fixture",
   "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::download_assets_command_downloads_verifies_sri_and_retries",
   "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::download_assets_rejects_sri_mismatch_oversize_and_http_urls",
+  "crates/laravel-rust-graphiql/tests/adapter_conformance.rs::download_assets_enforces_sri_preflight_redirects_deadlines_and_symlink_safety",
   "conformance/fixtures/assets.json#command:download-assets-metadata",
 ]
 

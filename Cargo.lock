@@ -1703,12 +1703,14 @@ dependencies = [
 name = "laravel-rust-graphiql"
 version = "0.1.0"
 dependencies = [
+ "cap-std",
  "laravel-rust",
  "laravel-rust-graphiql-core",
  "serde",
  "serde_json",
  "thiserror",
  "tokio",
+ "url",
 ]
 
 [[package]]

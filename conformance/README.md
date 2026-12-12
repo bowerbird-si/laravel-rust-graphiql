@@ -16,7 +16,7 @@ Laravel 13 without making any network requests.
 
 `[fixtures] count` in `parity.toml` equals the total number of entries across the
 top-level `cases` arrays of every fixture file listed in `conformance/fixtures/manifest.json`
-(currently 30 cases across 4 files).
+(currently 31 cases across 4 files).
 
 ## Regenerating
 

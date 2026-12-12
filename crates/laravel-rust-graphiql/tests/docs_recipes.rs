@@ -10,15 +10,17 @@ use laravel_rust_graphiql::{
 use laravel_rust_graphiql_core::{
     Asset, AssetKind, AssetUrl, Assets, CspNonce, PageOptions, SriAlgorithm, SriHash, render_html,
 };
+use serde_json::json;
 
 const TEST_APP_KEY: &str = "base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
 #[derive(Clone)]
-struct RequireDeveloperHeader;
+struct RequireSignedInSession;
 
-impl Middleware for RequireDeveloperHeader {
+impl Middleware for RequireSignedInSession {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
-        if request.header("x-dev-access") != Some("allowed") {
+        let session = request.session()?;
+        if session.get::<u64>("user_id").is_none() {
             return Err(laravel::abort(403));
         }
         Ok(next.run(request).await)
@@ -61,7 +63,7 @@ async fn cookbook_session_csrf_recipe_guards_and_injects_csrf() {
                     .endpoint(EndpointUrl::parse("/graphql").unwrap())
                     .web()
                     .with_csrf(true)
-                    .middleware(RequireDeveloperHeader),
+                    .middleware(RequireSignedInSession),
             ]);
         })
         .create();
@@ -69,7 +71,7 @@ async fn cookbook_session_csrf_recipe_guards_and_injects_csrf() {
     app.get("/graphiql").await.assert_forbidden();
 
     app.get("/graphiql")
-        .header("x-dev-access", "allowed")
+        .with_session(json!({ "user_id": 42_u64 }))
         .await
         .assert_ok()
         .assert_see(r#"<meta name="csrf-token" content=""#)

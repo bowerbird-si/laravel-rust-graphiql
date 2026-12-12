@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use laravel_rust_graphiql_core::Error as CoreError;
 use thiserror::Error;
+use url::Url;
 
 /// Errors returned by `laravel-rust-graphiql` configuration validation, route lookup, asset
 /// resolution, and asset downloading.
@@ -41,12 +42,21 @@ pub enum Error {
         path: String,
     },
 
+    /// Integrity verification is enabled, but a configured asset carries no SRI digest.
+    #[error(
+        "GraphiQL asset `{asset}` has no Subresource Integrity hash configured while integrity verification is enabled; attach an SRI hash with `Asset::with_integrity` or opt out with `verify_download_integrity = false`"
+    )]
+    MissingIntegrityHash {
+        /// The asset local path.
+        asset: String,
+    },
+
     /// An asset download URL was relative or used non-HTTPS when HTTPS is required.
     #[error("refusing to download GraphiQL asset `{asset}` from non-HTTPS or relative URL `{url}`")]
     InsecureDownloadUrl {
         /// The asset local path.
         asset: String,
-        /// The rejected URL.
+        /// The sanitized URL (credentials, query, and fragment stripped).
         url: String,
     },
 
@@ -55,7 +65,7 @@ pub enum Error {
     DownloadFailed {
         /// The asset local path.
         asset: String,
-        /// The source URL.
+        /// The sanitized source URL (credentials, query, and fragment stripped).
         url: String,
         /// The failure cause.
         reason: String,
@@ -89,4 +99,17 @@ impl Error {
             other => laravel::abort_with(500, other.to_string()),
         }
     }
+}
+
+/// Strips userinfo, query parameters, and fragments from a URL before including it in logs or
+/// error messages so signed mirror tokens or embedded credentials cannot leak.
+pub(crate) fn sanitize_url_for_diagnostics(raw: &str) -> String {
+    if let Ok(mut parsed) = Url::parse(raw) {
+        let _ = parsed.set_username("");
+        let _ = parsed.set_password(None);
+        parsed.set_query(None);
+        parsed.set_fragment(None);
+        return parsed.into();
+    }
+    raw.split(['?', '#']).next().unwrap_or("").to_owned()
 }

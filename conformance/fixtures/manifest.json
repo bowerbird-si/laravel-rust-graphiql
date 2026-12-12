@@ -8,7 +8,7 @@
         "orchestra/testbench": "v11.4.0"
     },
     "upstream_commit": "b70645ca18eb90fda7cb3b6791d8de0e379b18ed",
-    "cases": 30,
+    "cases": 31,
     "files": [
         "config.json",
         "assets.json",

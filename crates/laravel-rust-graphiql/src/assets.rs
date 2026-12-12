@@ -4,9 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
+use cap_std::fs::Dir;
 use laravel_rust_graphiql_core::{AssetUrl, Assets, validate_local_asset_path};
 
-use crate::Error;
+use crate::{Error, GraphiQLConfig};
 
 /// Resolves a relative local asset path (such as `"vendor/graphiql/graphiql.js"`) inside
 /// `<base_path>/public/`, rejecting path traversal attempts.
@@ -25,7 +26,7 @@ pub fn public_path(base_path: &Path, relative_path: &str) -> Result<PathBuf, Err
 /// Builds the application URL for a local asset path using Laravel's current request origin (or
 /// `APP_URL` outside a request).
 ///
-/// PHP equivalent: `GraphiQLAsset::localURL($path)`.
+/// PHP equivalent: `GraphiQLAsset::localURL($path)` when `ASSET_URL` is unset.
 ///
 /// # Errors
 ///
@@ -40,8 +41,28 @@ pub fn local_url(relative_path: &str) -> Result<AssetUrl, Error> {
     Ok(AssetUrl::parse(url)?)
 }
 
+/// Builds the application URL for a local asset path, honoring [`GraphiQLConfig::asset_url`]
+/// (`ASSET_URL`) when set and falling back to [`local_url`] otherwise.
+///
+/// PHP equivalent: `GraphiQLAsset::localURL($path)` (`UrlGenerator::asset()`).
+///
+/// # Errors
+///
+/// Returns [`Error::Core`] if `relative_path` or the resolved URL is invalid.
+///
+/// # Panics
+///
+/// Panics outside an active Laravel application context when [`GraphiQLConfig::asset_url`] is
+/// `None`.
+pub fn local_url_for_config(config: &GraphiQLConfig, relative_path: &str) -> Result<AssetUrl, Error> {
+    if let Some(asset_root) = &config.asset_url {
+        return local_url_with_origin(asset_root.as_str(), relative_path);
+    }
+    local_url(relative_path)
+}
+
 /// Builds the application URL for a local asset path against an explicit `origin` (for example
-/// `"https://api.example.com"`).
+/// `"https://api.example.com"` or `"https://assets.example.com/static"`).
 ///
 /// Useful outside an active request context or in standalone tests.
 ///
@@ -59,8 +80,9 @@ pub fn local_url_with_origin(origin: &str, relative_path: &str) -> Result<AssetU
     Ok(AssetUrl::parse(url)?)
 }
 
-/// Resolves all seven GraphiQL assets against `<base_path>/public/`, preferring local files that
-/// exist on disk and falling back to `configured` CDN assets (with SRI hashes) otherwise.
+/// Resolves all seven GraphiQL assets against `<base_path>/public/`, preferring local regular
+/// files (refusing symlinks) and falling back to `configured` CDN assets (with SRI hashes)
+/// otherwise.
 ///
 /// PHP equivalent: `GraphiQLAsset::availableURL($local, $sourceURL)` across all seven accessors.
 ///
@@ -69,18 +91,30 @@ pub fn local_url_with_origin(origin: &str, relative_path: &str) -> Result<AssetU
 /// Returns [`Error`] if a local path or generated asset URL is invalid.
 pub fn available_assets(configured: &Assets, base_path: &Path) -> Result<Assets, Error> {
     Ok(configured.resolve_with_local_check(
-        |rel| {
-            public_path(base_path, rel)
-                .ok()
-                .and_then(|full| std::fs::metadata(full).ok())
-                .is_some_and(|meta| meta.is_file())
-        },
+        |rel| local_asset_file_exists(base_path, rel),
         |rel| {
             let clean = validate_local_asset_path(rel)?;
             let url = laravel::url::to(&format!("/{clean}"));
             AssetUrl::parse(url)
         },
     )?)
+}
+
+/// Resolves all seven GraphiQL assets against `<base_path>/public/`, honoring
+/// [`GraphiQLConfig::asset_url`] (`ASSET_URL`) when set.
+///
+/// # Errors
+///
+/// Returns [`Error`] if a local path or generated asset URL is invalid.
+pub fn available_assets_for_config(
+    configured: &Assets,
+    config: &GraphiQLConfig,
+    base_path: &Path,
+) -> Result<Assets, Error> {
+    if let Some(asset_root) = &config.asset_url {
+        return available_assets_with_origin(configured, base_path, asset_root.as_str());
+    }
+    available_assets(configured, base_path)
 }
 
 /// Resolves all seven GraphiQL assets against `<base_path>/public/` using an explicit `origin`
@@ -95,12 +129,7 @@ pub fn available_assets_with_origin(
     origin: &str,
 ) -> Result<Assets, Error> {
     Ok(configured.resolve_with_local_check(
-        |rel| {
-            public_path(base_path, rel)
-                .ok()
-                .and_then(|full| std::fs::metadata(full).ok())
-                .is_some_and(|meta| meta.is_file())
-        },
+        |rel| local_asset_file_exists(base_path, rel),
         |rel| {
             let clean = validate_local_asset_path(rel)?;
             let base = origin.trim_end_matches('/');
@@ -112,6 +141,45 @@ pub fn available_assets_with_origin(
             AssetUrl::parse(url)
         },
     )?)
+}
+
+/// Checks whether `relative_path` exists as a non-symlink regular file anchored strictly beneath
+/// `<base_path>/public`, refusing symlink traversal at every component.
+pub(crate) fn local_asset_file_exists(base_path: &Path, relative_path: &str) -> bool {
+    let Ok(clean) = validate_local_asset_path(relative_path) else {
+        return false;
+    };
+    let public_root = base_path.join("public");
+    let Ok(public_meta) = std::fs::symlink_metadata(&public_root) else {
+        return false;
+    };
+    if public_meta.file_type().is_symlink() || !public_meta.is_dir() {
+        return false;
+    }
+    let Ok(mut dir) = Dir::open_ambient_dir(&public_root, cap_std::ambient_authority()) else {
+        return false;
+    };
+
+    let segments: Vec<&str> = clean.split('/').collect();
+    let Some((file_name, parent_segments)) = segments.split_last() else {
+        return false;
+    };
+
+    for segment in parent_segments {
+        let Ok(meta) = dir.symlink_metadata(segment) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            return false;
+        }
+        let Ok(next_dir) = dir.open_dir(segment) else {
+            return false;
+        };
+        dir = next_dir;
+    }
+
+    dir.symlink_metadata(file_name)
+        .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.is_file())
 }
 
 #[cfg(test)]
@@ -130,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn local_url_with_origin_formats_http_and_https_urls() {
+    fn local_url_with_origin_formats_http_https_and_asset_root_urls() {
         assert_eq!(
             local_url_with_origin("http://localhost", GRAPHIQL_JS_LOCAL_PATH)
                 .unwrap()
@@ -142,6 +210,12 @@ mod tests {
                 .unwrap()
                 .as_str(),
             "https://api.example.com/vendor/graphiql/graphiql.js"
+        );
+        assert_eq!(
+            local_url_with_origin("https://assets.example.com/static", GRAPHIQL_JS_LOCAL_PATH)
+                .unwrap()
+                .as_str(),
+            "https://assets.example.com/static/vendor/graphiql/graphiql.js"
         );
     }
 }

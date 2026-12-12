@@ -11,7 +11,7 @@ use laravel::config::app::Environment;
 use laravel::config::{Env, Section};
 use laravel::http::{IntoMiddleware, MiddlewareGroup};
 use laravel::time::ExactDuration;
-use laravel_rust_graphiql_core::{Assets, EndpointUrl, PageOptions, SubscriptionUrl};
+use laravel_rust_graphiql_core::{AssetUrl, Assets, EndpointUrl, PageOptions, SubscriptionUrl};
 
 use crate::Error;
 
@@ -372,12 +372,19 @@ pub struct GraphiQLConfig {
     #[env(with = read_default_routes, default = vec![RouteConfig::default()])]
     pub routes: Vec<RouteConfig>,
 
+    /// Optional base URL for local assets (`ASSET_URL`), matching PHP's `config('app.asset_url')`.
+    ///
+    /// When set, locally downloaded assets under `public/vendor/graphiql/` resolve against this
+    /// root instead of the current request origin / `APP_URL`.
+    #[env("ASSET_URL")]
+    pub asset_url: Option<AssetUrl>,
+
     /// Default assets used when local files under `public/vendor/graphiql/` are absent.
     /// Defaults to pinned CDN URLs with verified SHA-384 SRI hashes.
     pub assets: Assets,
 
-    /// Per-attempt HTTP timeout for `graphiql:download-assets` (`GRAPHIQL_DOWNLOAD_TIMEOUT`,
-    /// default: 30 seconds).
+    /// Per-attempt deadline for `graphiql:download-assets` (`GRAPHIQL_DOWNLOAD_TIMEOUT`,
+    /// default: 30 seconds), covering connect, headers, and full body transfer.
     #[env("GRAPHIQL_DOWNLOAD_TIMEOUT", seconds, default = 30)]
     pub download_timeout: ExactDuration,
 
@@ -394,6 +401,9 @@ pub struct GraphiQLConfig {
 
     /// Whether `graphiql:download-assets` verifies downloaded bytes against each asset's SRI hash
     /// before writing to disk (`GRAPHIQL_VERIFY_DOWNLOAD_INTEGRITY`, default: `true`).
+    ///
+    /// When `true`, every configured asset must carry an SRI digest or the download fails before
+    /// sending any HTTP request.
     #[env("GRAPHIQL_VERIFY_DOWNLOAD_INTEGRITY", default = true)]
     pub verify_download_integrity: bool,
 
@@ -401,6 +411,11 @@ pub struct GraphiQLConfig {
     /// (`GRAPHIQL_ALLOW_INSECURE_DOWNLOAD_HTTP`, default: `false`, HTTPS required).
     #[env("GRAPHIQL_ALLOW_INSECURE_DOWNLOAD_HTTP", default = false)]
     pub allow_insecure_download_http: bool,
+
+    /// Explicit allowlist of hosts that `graphiql:download-assets` may follow HTTP redirects to
+    /// (`GRAPHIQL_ALLOWED_REDIRECT_HOSTS`, comma-separated, default empty = refuse all redirects).
+    #[env("GRAPHIQL_ALLOWED_REDIRECT_HOSTS", separator = ",", default = Vec::new())]
+    pub allowed_download_redirect_hosts: Vec<String>,
 }
 
 impl GraphiQLConfig {
@@ -467,6 +482,19 @@ impl GraphiQLConfig {
                 field: "download_timeout".to_owned(),
                 reason: "must be greater than zero".to_owned(),
             });
+        }
+        for host in &self.allowed_download_redirect_hosts {
+            if host.trim().is_empty()
+                || host.contains(['/', '?', '#', ' ', '\t', '\r', '\n', ':'])
+                || host.bytes().any(|b| b < 0x20 || b == 0x7f)
+            {
+                return Err(Error::InvalidConfig {
+                    field: "allowed_download_redirect_hosts".to_owned(),
+                    reason: format!(
+                        "redirect host `{host}` must be a plain hostname without scheme, port, path, or whitespace"
+                    ),
+                });
+            }
         }
 
         let mut seen = HashSet::new();

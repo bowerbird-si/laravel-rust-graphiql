@@ -503,17 +503,38 @@ $httpLocalUrl = GraphiQLAsset::localURL(GraphiQLAsset::GRAPHIQL_JS_LOCAL_PATH);
 $httpsAssetApp = (new AppFactory([], 'testing', 'https://api.example.com'))->boot();
 $httpsAssetApp['url']->forceRootUrl('https://api.example.com');
 $httpsAssetApp['url']->forceScheme('https');
+$httpsLocalUrl = GraphiQLAsset::localURL(GraphiQLAsset::GRAPHIQL_JS_LOCAL_PATH);
+
+$assetRootApp = (new AppFactory(
+    [],
+    'testing',
+    'http://localhost',
+    static function (Application $app): void {
+        $app['config']->set('app.asset_url', 'https://assets.example.com/static');
+    },
+))->boot();
+$assetRootUrl = GraphiQLAsset::localURL(GraphiQLAsset::GRAPHIQL_JS_LOCAL_PATH);
+
 $assetCases[] = [
     'id' => 'asset:local-url',
     'input' => GraphiQLAsset::GRAPHIQL_JS_LOCAL_PATH,
     'http_localhost' => $httpLocalUrl,
-    'https_custom' => GraphiQLAsset::localURL(GraphiQLAsset::GRAPHIQL_JS_LOCAL_PATH),
+    'https_custom' => $httpsLocalUrl,
+    'asset_url_root' => 'https://assets.example.com/static',
+    'with_asset_url' => $assetRootUrl,
 ];
 
 $consoleKernel = $assetApp->make(ConsoleKernel::class);
 $commands = $consoleKernel->all();
 $downloadCommand = $commands['graphiql:download-assets'];
 assert($downloadCommand instanceof DownloadAssetsCommand);
+$downloadCmdRef = new ReflectionClass(DownloadAssetsCommand::class);
+$downloadCmdSrc = (string) file_get_contents((string) $downloadCmdRef->getFileName());
+preg_match("/'timeout'\s*=>\s*(\d+)/", $downloadCmdSrc, $timeoutMatch);
+preg_match('/retry\(\s*\[([0-9,\s]+)\]/', $downloadCmdSrc, $retryMatch);
+$parsedBackoff = isset($retryMatch[1])
+    ? array_map('intval', array_map('trim', explode(',', $retryMatch[1])))
+    : [];
 $assetCases[] = [
     'id' => 'command:download-assets-metadata',
     'registered' => array_key_exists('graphiql:download-assets', $commands),
@@ -528,8 +549,8 @@ $assetCases[] = [
         GraphiQLAsset::PLUGIN_EXPLORER_JS_LOCAL_PATH,
         GraphiQLAsset::FAVICON_LOCAL_PATH,
     ],
-    'timeout_seconds' => 30,
-    'retry_backoff_ms' => [1000, 2000, 4000],
+    'timeout_seconds' => isset($timeoutMatch[1]) ? (int) $timeoutMatch[1] : null,
+    'retry_backoff_ms' => $parsedBackoff,
 ];
 
 // =============================================================================
@@ -694,6 +715,7 @@ $routeCases[] = [
         'wss' => callMaybeUrl($defaultApp, 'wss://api.example.com/graphql'),
         'javascript' => callMaybeUrl($defaultApp, 'javascript:alert(1)'),
     ],
+    'javascript_filter_validate_url' => filter_var('javascript:alert(1)', FILTER_VALIDATE_URL) !== false,
 ];
 
 $publishesConfig = ServiceProvider::pathsToPublish(GraphiQLServiceProvider::class, 'graphiql-config');
@@ -737,6 +759,21 @@ $renderCases[] = [
     'id' => 'render:custom-endpoints',
     'status' => $renderCustomResp['status'],
     'facts' => extractHtmlFacts($renderCustomResp['body']),
+];
+
+$omittedEndpointApp = (new AppFactory([
+    'routes' => [
+        '/custom-no-endpoint' => [
+            'name' => 'graphiql.no-endpoint',
+        ],
+    ],
+]))->boot();
+$omittedEndpointResp = dispatchGet($omittedEndpointApp, '/custom-no-endpoint');
+$renderCases[] = [
+    'id' => 'render:omitted-endpoint',
+    'status' => $omittedEndpointResp['status'],
+    'fetcher_url' => extractHtmlFacts($omittedEndpointResp['body'])['fetcher_url'],
+    'fetcher_subscription_url' => extractHtmlFacts($omittedEndpointResp['body'])['fetcher_subscription_url'],
 ];
 
 // Render with local assets present.

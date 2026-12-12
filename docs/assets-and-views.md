@@ -29,24 +29,33 @@ cargo run -- graphiql:download-assets
 
 What `graphiql:download-assets` guarantees:
 
-1. Downloads files in PHP's exact order with a 30-second per-attempt timeout and `[1000, 2000, 4000]`
+1. Preflights all seven asset URLs and SRI digests before sending any HTTP request: when
+   `verify_download_integrity = true` (default), every configured asset must carry an `SriHash`
+   (`Error::MissingIntegrityHash`), or callers must explicitly set `verify_download_integrity = false`.
+2. Downloads files in PHP's exact order with a 30-second whole-attempt deadline covering connect,
+   headers, and full body transfer (stricter than PHP's stream read timeout) and `[1000, 2000, 4000]`
    ms retry backoff.
-2. Requires `https://` for both the initial URL and every redirect hop (unless
-   `allow_insecure_download_http = true`).
-3. Streams responses with a 5 MiB per-file limit (`Error::DownloadTooLarge`).
-4. Verifies each file's bytes in constant time against its configured `SriHash` before writing
+3. Requires `https://` by default (unless `allow_insecure_download_http = true`) and refuses HTTP
+   redirects unless the target host is listed in `allowed_download_redirect_hosts`.
+4. Streams responses with a 5 MiB per-file limit (`Error::DownloadTooLarge`).
+5. Verifies each file's bytes in constant time against its configured `SriHash` before writing
    (`CoreError::IntegrityMismatch`); tampered bytes are never written to disk.
-5. Writes to a temporary sibling file and renames atomically into place.
+6. Anchors writes to `<base_path>/public` through capability-based directory handles (`cap-std`),
+   refusing symlink traversal, creating temporary files exclusively, and renaming atomically in place.
 
-Whenever a file exists under `public/vendor/graphiql/<name>`, `assets::available_assets` serves the
-local URL (via `laravel::url::to`) for that file and falls back to the CDN asset for any remaining
-files. Local files omit the cross-origin CDN SRI attribute.
+Whenever a regular (non-symlink) file exists under `public/vendor/graphiql/<name>`,
+`assets::available_assets_for_config` serves its local URL (using `ASSET_URL` when set, otherwise
+`laravel::url::to`) and falls back to the CDN asset for any remaining files. Local files omit the
+cross-origin CDN SRI attribute, so write access to `public/vendor/graphiql/` grants control over
+JavaScript served on your application origin.
 
 ## Customizing the view
 
-If you enable Laravel's MiniJinja engine (enable feature `minijinja` on `laravel-rust` or
-`laravel-rust-graphiql`) and register a `graphiql` view namespace containing `index.html`, the
-route handler automatically renders `graphiql::index` with `GraphiQLViewData`:
+`GraphiQLServiceProvider` automatically registers the `graphiql` view namespace pointing to
+`resources/views/vendor/graphiql`. When Laravel's MiniJinja engine is enabled (feature `minijinja`
+on `laravel-rust` or `laravel-rust-graphiql`) and `resources/views/vendor/graphiql/index.html`
+exists, the route handler automatically renders `graphiql::index` with `GraphiQLViewData`. You can
+also override the directory in `with_views`:
 
 ```rust
 use laravel::Application;

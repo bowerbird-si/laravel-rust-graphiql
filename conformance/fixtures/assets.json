@@ -83,7 +83,9 @@
             "id": "asset:local-url",
             "input": "vendor/graphiql/graphiql.js",
             "http_localhost": "http://localhost/vendor/graphiql/graphiql.js",
-            "https_custom": "https://api.example.com/vendor/graphiql/graphiql.js"
+            "https_custom": "https://api.example.com/vendor/graphiql/graphiql.js",
+            "asset_url_root": "https://assets.example.com/static",
+            "with_asset_url": "https://assets.example.com/static/vendor/graphiql/graphiql.js"
         },
         {
             "id": "command:download-assets-metadata",
