@@ -8,6 +8,8 @@ While the major version is `0`, breaking changes bump the minor version (`0.x.0`
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 Requires `laravel-rust` 0.3 and Rust 1.99 or newer (edition 2024).
 
 ### Added

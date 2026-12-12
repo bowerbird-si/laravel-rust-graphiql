@@ -1,7 +1,7 @@
 # laravel-rust-graphiql
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-graphiql/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-graphiql/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-rust-graphiql/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2031%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-graphiql/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-graphiql/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-graphiql?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-graphiql) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-graphiql?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-graphiql) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2031%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Rust port of [`mll-lab/laravel-graphiql`](https://github.com/mll-lab/laravel-graphiql): GraphiQL IDE routes, HTML renderer with SRI and CSP nonces, configuration and asset downloader.
@@ -12,14 +12,12 @@ opt-in production gating, custom view overrides, and local asset downloading via
 `graphiql:download-assets`. Use `laravel-rust-graphiql` with Laravel for Rust, or
 `laravel-rust-graphiql-core` directly without a framework.
 
-**Status:** in development, not released yet.
-
 ## Quick start
 
 ```toml
 [dependencies]
 laravel-rust = { version = "0.3", default-features = false }
-laravel-rust-graphiql = { git = "https://github.com/bowerbird-si/laravel-rust-graphiql" }
+laravel-rust-graphiql = "0.1"
 ```
 
 ```rust

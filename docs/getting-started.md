@@ -14,7 +14,7 @@ Add `laravel-rust-graphiql` to `Cargo.toml`:
 ```toml
 [dependencies]
 laravel-rust = { version = "0.3", default-features = false }
-laravel-rust-graphiql = { git = "https://github.com/bowerbird-si/laravel-rust-graphiql" }
+laravel-rust-graphiql = "0.1"
 ```
 
 To use only the framework-free HTML renderer outside Laravel for Rust, depend on
