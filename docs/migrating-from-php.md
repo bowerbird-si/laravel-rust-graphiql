@@ -75,15 +75,9 @@ let _builder = Application::configure()
    uses `/graphql` in both PHP and Rust. When a custom route omits `endpoint` in PHP,
    `GraphiQLController` passes `null` and renders `url: ''`. Rust's `RouteConfig::new` defaults
    every route's endpoint to `/graphql` and requires a valid non-empty `EndpointUrl`.
-4. **Context-aware HTML and JavaScript escaping (`view.escaping`):** PHP interpolates `$url` and
-   `$subscriptionUrl` through Blade HTML escaping inside single-quoted JS strings, emitting HTML
-   entities (`&#039;`, `&amp;`, `&lt;/script&gt;`) while leaving backslashes unescaped (corrupting
-   URL characters and risking malformed JavaScript when a trailing backslash escapes the closing
-   quote). Rust HTML-escapes attributes and text, JSON/JS-escapes script values (escaping `<`, `>`,
+4. **Context-aware HTML and JavaScript escaping (`view.escaping`):** Rust HTML-escapes attributes and text, JSON/JS-escapes script values (escaping `<`, `>`,
    `&`, `'`, `U+2028`, `U+2029`), and adds CSP nonces when configured.
-5. **URL scheme validation (`controller.maybe-url`):** On PHP 8.5, `FILTER_VALIDATE_URL` returns
-   `false` for `javascript:alert(1)`, so PHP's `maybeURL()` returns it unchanged through its
-   fallback branch straight into the view. Rust validates every URL and rejects unsafe schemes,
+5. **URL scheme validation (`controller.maybe-url`):** Rust validates every URL and rejects unsafe schemes,
    protocol-relative URLs (`//`), and ASCII control characters.
 6. **Prefixed routes work out of the box (`route.prefix`):** In PHP 4.2.0, setting `prefix` on a
    route registers `/<prefix>/<uri>` on the router, but `GraphiQLController` looks up the full
