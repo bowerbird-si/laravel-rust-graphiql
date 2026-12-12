@@ -35,7 +35,7 @@ fuzz_target!(|data: &[u8]| {
         }
         if let Ok(local) = validate_local_asset_path(text) {
             assert!(!local.starts_with('/'));
-            assert!(!local.contains(".."));
+            assert!(local.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != ".."));
             assert!(!local.contains('\\'));
         }
     }
