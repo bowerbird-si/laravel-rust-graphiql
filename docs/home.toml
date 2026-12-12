@@ -1,0 +1,75 @@
+# Package landing page on oss.bowerbird.si.
+
+tagline = "GraphiQL 4 IDE routes, SRI-pinned HTML renderer and asset downloader for Laravel for Rust."
+lead = "A Rust port of mll-lab/laravel-graphiql v4.2.0 for Laravel for Rust 0.3. It serves the GraphiQL 4 explorer on configurable routes, pins CDN assets with SHA-384 Subresource Integrity hashes, propagates per-request CSP nonces, disables routes outside local development unless opted in, and ships a framework-free core crate."
+install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-graphiql laravel-rust-graphiql"
+
+[[feature]]
+title = "PHP is the oracle"
+text = "Tested against 30 deterministic fixtures generated directly from mll-lab/laravel-graphiql v4.2.0 on Laravel 13. All 24 upstream abilities are covered or explicitly documented as divergences."
+
+[[feature]]
+title = "Pinned CDN assets with SRI"
+text = "Default CDN URLs pin exact React 18, GraphiQL 4, and Plugin Explorer 4 versions with verified SHA-384 Subresource Integrity digests and `crossorigin=\"anonymous\"`."
+
+[[feature]]
+title = "Opt-in outside local"
+text = "Leaving `GRAPHIQL_ENABLED` unset registers routes only when `APP_ENV=local` and fails closed in production, staging, and testing until explicitly enabled."
+
+[[feature]]
+title = "CSP nonces and strict escaping"
+text = "Propagates `laravel::view::csp_nonce()` to inline styles, stylesheets, and scripts, validates URL schemes, and uses context-aware HTML and JavaScript escaping to prevent script breakout."
+
+[[feature]]
+title = "Multiple routes and middleware"
+text = "Configure multiple GraphiQL routes with independent endpoints, subscription URLs, prefixes, domains, `web` or `api` groups, custom middleware, and optional session CSRF headers."
+
+[[feature]]
+title = "Integrity-verified local assets"
+text = "Run `graphiql:download-assets` to fetch all seven assets into `public/vendor/graphiql/` over HTTPS with retry backoff, a 5 MiB per-file size cap, constant-time SRI checks, and atomic writes."
+
+[[example]]
+title = "Register the service provider"
+text = "Add `GraphiQLServiceProvider` and configure multiple routes or middleware in `with_config`."
+lang = "rust"
+code = """
+use laravel::Application;
+use laravel_rust_graphiql::{
+    EndpointUrl, GraphiQLConfig, GraphiQLServiceProvider, RouteConfig, SubscriptionUrl,
+};
+
+let _app = Application::configure()
+    .with_providers(|providers| {
+        providers.add(GraphiQLServiceProvider::new());
+    })
+    .with_config(|config, _| {
+        let graphiql = config.section_mut::<GraphiQLConfig>();
+        graphiql.set_routes(vec![
+            RouteConfig::new("/graphiql")
+                .name("graphiql")
+                .endpoint(EndpointUrl::parse("/graphql").unwrap())
+                .subscription_endpoint(Some(
+                    SubscriptionUrl::parse("wss://api.example.com/graphql").unwrap(),
+                ))
+                .web()
+                .with_csrf(true),
+        ]);
+    });
+"""
+
+[[example]]
+title = "Render HTML without the framework"
+text = "Use `laravel-rust-graphiql-core` directly when serving GraphiQL outside Laravel for Rust."
+lang = "rust"
+code = """
+use laravel_rust_graphiql_core::{CspNonce, EndpointUrl, PageOptions, render_html};
+
+fn render_ide(nonce: &str) -> Result<String, laravel_rust_graphiql_core::Error> {
+    let options = PageOptions::new()
+        .endpoint(EndpointUrl::parse("/graphql")?)
+        .title("Schema Explorer")
+        .csp_nonce(Some(CspNonce::parse(nonce)?));
+
+    Ok(render_html(&options))
+}
+"""

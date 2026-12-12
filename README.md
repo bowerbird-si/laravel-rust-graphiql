@@ -6,8 +6,11 @@
 
 Rust port of [`mll-lab/laravel-graphiql`](https://github.com/mll-lab/laravel-graphiql): GraphiQL IDE routes, HTML renderer with SRI and CSP nonces, configuration and asset downloader.
 
-It aims to produce the same output as the PHP package on Laravel for Rust, and is tested against fixtures
-that PHP itself generates.
+It serves the GraphiQL 4 browser IDE on configurable Laravel for Rust 0.3 routes, with pinned CDN
+assets carrying SHA-384 Subresource Integrity digests, per-request Content Security Policy nonces,
+opt-in production gating, custom view overrides, and local asset downloading via
+`graphiql:download-assets`. Use `laravel-rust-graphiql` with Laravel for Rust, or
+`laravel-rust-graphiql-core` directly without a framework.
 
 **Status:** in development, not released yet.
 
@@ -15,14 +18,42 @@ that PHP itself generates.
 
 ```toml
 [dependencies]
+laravel-rust = { version = "0.3", default-features = false }
 laravel-rust-graphiql = { git = "https://github.com/bowerbird-si/laravel-rust-graphiql" }
 ```
 
 ```rust
-//! Quick start: the README shows this program, and CI builds and runs it.
+use laravel::Application;
+use laravel::config::Env;
+use laravel_rust_graphiql::{
+    EndpointUrl, GraphiQLConfig, GraphiQLServiceProvider, PageOptions, SubscriptionUrl,
+    render_html,
+};
 
-fn main() {
-    println!("laravel-rust-graphiql {}", laravel_rust_graphiql::version());
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 1. Register GraphiQL in a Laravel for Rust application (enabled by default in APP_ENV=local).
+    let _app = Application::configure()
+        .replace_env(Env::from_iter([("APP_ENV", "local")]))
+        .with_providers(|providers| {
+            providers.add(GraphiQLServiceProvider::new());
+        })
+        .with_config(|config, _| {
+            let graphiql = config.section_mut::<GraphiQLConfig>();
+            graphiql.enabled = Some(true);
+        })
+        .create();
+
+    // 2. Render a GraphiQL page directly with validated endpoints and SRI-pinned CDN assets.
+    let options = PageOptions::new()
+        .endpoint(EndpointUrl::parse("/graphql")?)
+        .subscription_endpoint(Some(SubscriptionUrl::parse(
+            "wss://api.example.com/graphql",
+        )?))
+        .title("API Explorer");
+
+    let html = render_html(&options);
+    println!("Rendered {} bytes of GraphiQL HTML", html.len());
+    Ok(())
 }
 ```
 
@@ -45,11 +76,35 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-None yet. Every deliberate difference is listed here, with its reason.
+Every deliberate difference recorded as `diverged` in [`parity.toml`](parity.toml):
+
+- **Opt-in outside `local` (`config.enabled`):** PHP enables GraphiQL in every environment including production unless `GRAPHIQL_ENABLED=false`. When `GRAPHIQL_ENABLED` is unset, Rust enables routes only when `APP_ENV=local` and leaves them unregistered in `production`, `staging`, `testing`, and custom environments unless explicitly opted in with `GRAPHIQL_ENABLED=true` or `GraphiQLConfig::enabled = Some(true)`.
+- **Pinned CDN versions with SRI (`asset.cdn-defaults`):** PHP loads floating jsDelivr tags (`react@18`, `react-dom@18`, `graphiql@4`, `@graphiql/plugin-explorer@4`) and a branch-tracked favicon without integrity attributes. Rust pins exact versions (`react@18.3.1`, `react-dom@18.3.1`, `graphiql@4.1.2`, `@graphiql/plugin-explorer@4.0.6`, and a commit-pinned favicon) with verified `sha384` Subresource Integrity digests and `crossorigin="anonymous"` by default.
+- **Context-aware HTML and JavaScript escaping with CSP nonces (`view.escaping`):** PHP interpolates `$url` and `$subscriptionUrl` inside single-quoted JS strings via Blade's HTML escaper, which emits HTML entities inside JS literals and leaves backslashes unescaped. Rust HTML-escapes HTML text and attributes, JSON/JS-escapes values inside `<script>` (including `<`, `>`, `&`, `'`, `U+2028`, `U+2029`), and attaches the request CSP nonce from `laravel::view::csp_nonce()` to `<style>`, `<link rel="stylesheet">`, and `<script>` tags.
+- **Strict URL scheme validation (`controller.maybe-url`):** PHP accepts any `FILTER_VALIDATE_URL` string, including `javascript:alert(1)`. Rust accepts root-relative paths (excluding `//` and `/\`) and `http`/`https` URLs for HTTP endpoints and assets (`ws`/`wss`/`http`/`https` for subscriptions), rejecting unsafe schemes and ASCII control bytes.
+- **Working prefixed routes (`route.prefix`):** In PHP 4.2.0, setting `prefix` registers `/<prefix>/<uri>` on the router, but `GraphiQLController` looks up the prefixed path in `graphiql.routes` and returns `404`. Rust binds each route's `RouteConfig` directly to its handler at registration time, so prefixed routes return `200` and render normally.
+- **Logical route names (`route.name`):** Laravel for Rust 0.3 identifies routes by handler function rather than string names. `RouteConfig::name` preserves the configured name (default `"graphiql"`) for configuration parity and `GraphiQLConfig::route_by_name()` lookup.
+- **No `vendor:publish` command (`provider.publish`):** Laravel for Rust 0.3 has no `vendor:publish` command or PHP config files. Configure `GraphiQLConfig` via environment variables or `with_config(...)`, and customize HTML via `PageOptions` or by registering a custom `graphiql::index` view.
+- **No Lumen compatibility layer (`provider.lumen`):** Lumen is a PHP micro-framework with no Rust counterpart. Use `laravel-rust-graphiql` with Laravel for Rust 0.3, or `laravel-rust-graphiql-core` directly without a framework.
 
 ## Installation and configuration
 
-See the [guide](https://github.com/bowerbird-si/laravel-rust-graphiql/blob/main/docs/index.md).
+Register `GraphiQLServiceProvider` in your application builder:
+
+```rust
+use laravel::Application;
+use laravel_rust_graphiql::GraphiQLServiceProvider;
+
+let _builder = Application::configure().with_providers(|providers| {
+    providers.add(GraphiQLServiceProvider::new());
+});
+```
+
+With `APP_ENV=local`, `GET /graphiql` serves GraphiQL pointing at `/graphql`. Outside `local`, set
+`GRAPHIQL_ENABLED=true` and guard the route with authentication middleware.
+
+See the [guide](docs/index.md) for full configuration, environment variables, local assets, custom
+views, cookbook recipes, PHP migration, troubleshooting, and security notes.
 
 ## Compatibility
 
@@ -61,7 +116,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-graphiql/blob/main/
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-37 tests · 30 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+41 tests · 30 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
@@ -69,14 +124,15 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-graphiql/blob/main/
 
 ## Contributing
 
-Issues and pull requests are welcome, of any size: bug reports, failing test cases, docs fixes, new
-features. Contributions written with AI coding agents are welcome too; please say what you checked. Run
-`scripts/kit ci` before opening a pull request, and see [CONTRIBUTING.md](CONTRIBUTING.md). If you aren't
-sure, open an issue first.
+Issues and pull requests are welcome, of any size: bug reports, failing test cases, parity fixtures,
+docs fixes, and new features. Contributions written with AI coding agents are welcome too; please
+say what you checked. Run `scripts/kit ci` before opening a pull request, and see
+[CONTRIBUTING.md](CONTRIBUTING.md). If you are unsure, open an issue first.
 
 ## Credits
 
-Based on [mll-lab/laravel-graphiql](https://github.com/mll-lab/laravel-graphiql). Its licence notice is in [NOTICE](NOTICE).
+Based on [mll-lab/laravel-graphiql](https://github.com/mll-lab/laravel-graphiql). Its licence notice
+is in [NOTICE](NOTICE).
 
 ## Status and licence
 
