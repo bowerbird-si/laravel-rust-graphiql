@@ -1,0 +1,13 @@
+{
+    "name": "bowerbird-si/laravel-rust-graphiql-conformance",
+    "description": "The PHP oracle for laravel-rust-graphiql's conformance fixtures.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "mll-lab/laravel-graphiql": "v4.2.0"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
