@@ -1,0 +1,146 @@
+{
+    "cases": [
+        {
+            "id": "render:default",
+            "status": 200,
+            "facts": {
+                "has_doctype": true,
+                "html_lang": "en",
+                "meta_charset": "UTF-8",
+                "meta_viewport": "width=device-width, initial-scale=1.0",
+                "title": "GraphiQL",
+                "css_tokens": {
+                    "body": true,
+                    "margin: 0": true,
+                    "overflow: hidden": true,
+                    "#graphiql": true,
+                    "height: 100dvh": true,
+                    "#graphiql-loading": true,
+                    "font-size: 4rem": true,
+                    ".docExplorerWrap": true,
+                    "overflow: auto !important": true
+                },
+                "head_scripts": [
+                    "https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js",
+                    "https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"
+                ],
+                "head_stylesheets": [
+                    "https://cdn.jsdelivr.net/npm/graphiql@4/dist/style.css",
+                    "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/style.css"
+                ],
+                "favicon_href": "https://raw.githubusercontent.com/graphql/graphql.github.io/source/public/favicon.ico",
+                "has_graphiql_div": true,
+                "loading_text": "Loading…",
+                "body_scripts": [
+                    "https://cdn.jsdelivr.net/npm/graphiql@4/dist/index.umd.js",
+                    "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/index.umd.js"
+                ],
+                "fetcher_url": "/graphql",
+                "fetcher_subscription_url": "",
+                "has_explorer_plugin": true,
+                "has_react_dom_render": true,
+                "has_sri_attributes": false,
+                "has_nonce_attributes": false
+            }
+        },
+        {
+            "id": "render:custom-endpoints",
+            "status": 200,
+            "facts": {
+                "has_doctype": true,
+                "html_lang": "en",
+                "meta_charset": "UTF-8",
+                "meta_viewport": "width=device-width, initial-scale=1.0",
+                "title": "GraphiQL",
+                "css_tokens": {
+                    "body": true,
+                    "margin: 0": true,
+                    "overflow: hidden": true,
+                    "#graphiql": true,
+                    "height: 100dvh": true,
+                    "#graphiql-loading": true,
+                    "font-size: 4rem": true,
+                    ".docExplorerWrap": true,
+                    "overflow: auto !important": true
+                },
+                "head_scripts": [
+                    "https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js",
+                    "https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"
+                ],
+                "head_stylesheets": [
+                    "https://cdn.jsdelivr.net/npm/graphiql@4/dist/style.css",
+                    "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/style.css"
+                ],
+                "favicon_href": "https://raw.githubusercontent.com/graphql/graphql.github.io/source/public/favicon.ico",
+                "has_graphiql_div": true,
+                "loading_text": "Loading…",
+                "body_scripts": [
+                    "https://cdn.jsdelivr.net/npm/graphiql@4/dist/index.umd.js",
+                    "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/index.umd.js"
+                ],
+                "fetcher_url": "https://api.example.com/graphql",
+                "fetcher_subscription_url": "wss://api.example.com/graphql",
+                "has_explorer_plugin": true,
+                "has_react_dom_render": true,
+                "has_sri_attributes": false,
+                "has_nonce_attributes": false
+            }
+        },
+        {
+            "id": "render:local-assets",
+            "status": 200,
+            "facts": {
+                "has_doctype": true,
+                "html_lang": "en",
+                "meta_charset": "UTF-8",
+                "meta_viewport": "width=device-width, initial-scale=1.0",
+                "title": "GraphiQL",
+                "css_tokens": {
+                    "body": true,
+                    "margin: 0": true,
+                    "overflow: hidden": true,
+                    "#graphiql": true,
+                    "height: 100dvh": true,
+                    "#graphiql-loading": true,
+                    "font-size: 4rem": true,
+                    ".docExplorerWrap": true,
+                    "overflow: auto !important": true
+                },
+                "head_scripts": [
+                    "http://localhost/vendor/graphiql/react.production.min.js",
+                    "http://localhost/vendor/graphiql/react-dom.production.min.js"
+                ],
+                "head_stylesheets": [
+                    "http://localhost/vendor/graphiql/graphiql.css",
+                    "http://localhost/vendor/graphiql/graphiql-plugin-explorer.css"
+                ],
+                "favicon_href": "http://localhost/vendor/graphiql/favicon.ico",
+                "has_graphiql_div": true,
+                "loading_text": "Loading…",
+                "body_scripts": [
+                    "http://localhost/vendor/graphiql/graphiql.js",
+                    "http://localhost/vendor/graphiql/graphiql-plugin-explorer.js"
+                ],
+                "fetcher_url": "/graphql",
+                "fetcher_subscription_url": "",
+                "has_explorer_plugin": true,
+                "has_react_dom_render": true,
+                "has_sri_attributes": false,
+                "has_nonce_attributes": false
+            }
+        },
+        {
+            "id": "render:escaping-special-chars",
+            "endpoint_input": "/graphql?a='&b=</script>\\",
+            "php_url_line": "url: '/graphql?a=&#039;&amp;b=&lt;/script&gt;\\',",
+            "php_html_escapes_angle_brackets_in_js": true,
+            "php_uses_html_entities_in_js": true,
+            "php_leaves_raw_backslash": true
+        },
+        {
+            "id": "render:custom-view-override",
+            "status": 200,
+            "body": "CUSTOM_VIEW url=/custom-graphql sub=wss://example.com/ws"
+        }
+    ]
+}

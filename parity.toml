@@ -5,17 +5,19 @@ schema = 1
 [upstream]
 package = "mll-lab/laravel-graphiql"
 version = "4.2.0"
-commit = "b70645ca18eb90fda7cb3b6791d8de0e379b18ed"     # the full commit SHA of that release
+commit = "b70645ca18eb90fda7cb3b6791d8de0e379b18ed"
 license = "MIT"
 url = "https://github.com/mll-lab/laravel-graphiql"
 
 [environment]
 # The normative PHP environment, pinned by digest. Fixtures generated elsewhere are not committed.
-image = "dunglas/frankenphp:1.13.1-php8.4-bookworm@sha256:433c1d21d37e256069cd65fbb475cc0d2f75240e49a20584712bbe155b033814"
-php = "8.4"
+image = "dunglas/frankenphp:1.13.1-php8.5-bookworm@sha256:0e36938ef0ec00d872c1cbadecf3fdcea15e445b9d86e0f2fc8ab07ed17686de"
+php = "8.5"
 
 [environment.packages]
+"laravel/framework" = "v13.46.0"
 "mll-lab/laravel-graphiql" = "v4.2.0"
+"orchestra/testbench" = "v11.4.0"
 
 [regenerate]
 setup = "install-php-extensions @composer >/dev/null"
@@ -23,19 +25,271 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 0
+count = 30
 source = "self"
 
 [parity]
 level = "partial"
 verified = 2026-12-12
 
-# One row per upstream ability, all `planned` at first. Mark at least one row core = true.
-# A covered ability names specific tests or cases, for example:
-# tests = ["tests/limit.rs::multibyte_ellipsis", "conformance/cases/str.json#limit-multibyte"]
-# See the php-parity skill.
+# ------------------------------------------------------------------------------
+# Configuration
+# ------------------------------------------------------------------------------
+
 [[ability]]
-id = "example"
-upstream = "Replace with the first ability of mll-lab/laravel-graphiql"
+id = "config.enabled"
+upstream = "config('graphiql.enabled') / GRAPHIQL_ENABLED (PHP defaults to true in all environments)"
 status = "planned"
 core = true
+tests = [
+  "conformance/fixtures/config.json#config:enabled-env-true",
+  "conformance/fixtures/config.json#config:enabled-env-false",
+  "conformance/fixtures/config.json#config:enabled-unset-in-production",
+]
+
+[[ability]]
+id = "config.routes.default"
+upstream = "Default config('graphiql.routes') entry for '/graphiql' (name, endpoint, subscription-endpoint)"
+status = "planned"
+core = true
+tests = [
+  "conformance/fixtures/config.json#config:defaults",
+]
+
+[[ability]]
+id = "config.routes.multiple"
+upstream = "Multiple configured entries in config('graphiql.routes') targeting distinct GraphQL endpoints"
+status = "planned"
+core = true
+tests = [
+  "conformance/fixtures/config.json#config:multiple-routes",
+]
+
+[[ability]]
+id = "config.route.endpoint"
+upstream = "routes.<uri>.endpoint (default '/graphql')"
+status = "planned"
+core = true
+tests = [
+  "conformance/fixtures/config.json#config:defaults",
+  "conformance/fixtures/render.json#render:custom-endpoints",
+]
+
+[[ability]]
+id = "config.route.subscription-endpoint"
+upstream = "routes.<uri>.subscription-endpoint / GRAPHIQL_SUBSCRIPTION_ENDPOINT (default null)"
+status = "planned"
+core = true
+tests = [
+  "conformance/fixtures/config.json#config:subscription-endpoint-env",
+  "conformance/fixtures/render.json#render:custom-endpoints",
+]
+
+# ------------------------------------------------------------------------------
+# Routing and controller
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "route.registration"
+upstream = "src/routes.php registers GET routes for each configured path when enabled and none when disabled"
+status = "planned"
+core = true
+tests = [
+  "conformance/fixtures/routes.json#route:default-registered",
+  "conformance/fixtures/routes.json#route:disabled-not-registered",
+  "conformance/fixtures/routes.json#route:multiple-routes",
+]
+
+[[ability]]
+id = "route.name"
+upstream = "routes.<uri>.name ($actions['as'], default 'graphiql')"
+status = "planned"
+core = false
+tests = [
+  "conformance/fixtures/routes.json#route:name-custom",
+]
+
+[[ability]]
+id = "route.middleware"
+upstream = "routes.<uri>.middleware attaches route middleware (such as 'web' or custom middleware)"
+status = "planned"
+core = true
+tests = [
+  "conformance/fixtures/routes.json#route:middleware-attached",
+]
+
+[[ability]]
+id = "route.prefix"
+upstream = "routes.<uri>.prefix ($actions['prefix'])"
+status = "planned"
+core = false
+tests = [
+  "conformance/fixtures/routes.json#route:prefix",
+]
+
+[[ability]]
+id = "route.domain"
+upstream = "routes.<uri>.domain ($actions['domain'])"
+status = "planned"
+core = false
+tests = [
+  "conformance/fixtures/routes.json#route:domain",
+]
+
+[[ability]]
+id = "route.path-normalization"
+upstream = "GraphiQLController::__invoke normalizes '/', '/graphiql', and trailing slashes and returns 404 for unknown paths"
+status = "planned"
+core = true
+tests = [
+  "conformance/fixtures/routes.json#route:path-root",
+  "conformance/fixtures/routes.json#route:path-trailing-slash",
+  "conformance/fixtures/routes.json#route:path-unconfigured-404",
+]
+
+[[ability]]
+id = "controller.maybe-url"
+upstream = "GraphiQLController::maybeURL(?string $endpoint) preserves relative paths and absolute URLs"
+status = "diverged"
+core = true
+reason = "PHP accepts any FILTER_VALIDATE_URL string including javascript: URIs. The port preserves relative paths and valid http(s)/ws(s) URLs while rejecting unsafe schemes (javascript:, data:, vbscript:), protocol-relative URLs, and ASCII control characters."
+tests = [
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::escaping_and_url_scheme_validation_harden_php_behavior",
+  "conformance/fixtures/routes.json#controller:maybe-url",
+]
+
+# ------------------------------------------------------------------------------
+# View and HTML rendering
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "view.html-structure"
+upstream = "views/index.blade.php renders the GraphiQL 4 HTML5 document, styles, #graphiql container, and React/Explorer bootstrap"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::rendered_html_structure_matches_php_facts",
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::rendered_custom_endpoints_and_local_assets_match_php_facts",
+  "conformance/fixtures/render.json#render:default",
+  "conformance/fixtures/render.json#render:custom-endpoints",
+  "conformance/fixtures/render.json#render:local-assets",
+]
+
+[[ability]]
+id = "view.escaping"
+upstream = "views/index.blade.php interpolates $url and $subscriptionUrl with Blade HTML escaping inside <script>"
+status = "diverged"
+core = true
+reason = "Blade HTML escaping puts HTML entities into JavaScript string literals and leaves backslashes unescaped, allowing script breakout. The port HTML-escapes HTML text and attributes, JSON/JS-escapes values inside <script> (including <, >, &, ', U+2028, U+2029), and applies CSP nonces when configured."
+tests = [
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::escaping_and_url_scheme_validation_harden_php_behavior",
+  "crates/laravel-rust-graphiql-core/src/render.rs::escapes_title_endpoints_headers_and_csrf_without_script_breakout",
+  "crates/laravel-rust-graphiql-core/src/render.rs::renders_csp_nonce_on_all_styles_stylesheets_and_scripts",
+  "conformance/fixtures/render.json#render:escaping-special-chars",
+]
+
+[[ability]]
+id = "view.namespace"
+upstream = "GraphiQLServiceProvider::loadViewsFrom registers the 'graphiql' view namespace so apps can override 'graphiql::index'"
+status = "planned"
+core = false
+tests = [
+  "conformance/fixtures/render.json#render:custom-view-override",
+  "conformance/fixtures/routes.json#provider:publishes-and-views",
+]
+
+# ------------------------------------------------------------------------------
+# Assets and download command
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "asset.cdn-defaults"
+upstream = "GraphiQLAsset::*_SOURCE_URL defaults to floating jsDelivr major tags and GitHub source branch without SRI"
+status = "diverged"
+core = true
+reason = "Floating CDN tags cannot carry stable Subresource Integrity hashes and allow silent third-party script changes. The port defaults to exact pinned versions (react@18.3.1, react-dom@18.3.1, graphiql@4.1.2, @graphiql/plugin-explorer@4.0.6, and a commit-pinned favicon) with verified sha384 SRI digests and crossorigin=\"anonymous\"."
+tests = [
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::asset_cdn_defaults_pin_exact_versions_with_sri_diverging_from_php_floating_tags",
+  "conformance/fixtures/assets.json#asset:constants",
+  "conformance/fixtures/assets.json#asset:available-cdn-fallback",
+]
+
+[[ability]]
+id = "asset.local-paths"
+upstream = "GraphiQLAsset::*_LOCAL_PATH constants under vendor/graphiql/"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::asset_local_paths_match_php_constants",
+  "conformance/fixtures/assets.json#asset:constants",
+]
+
+[[ability]]
+id = "asset.available-url"
+upstream = "GraphiQLAsset::availableURL() and the seven asset accessors prefer local files in public/ and fall back to CDN URLs"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::asset_local_fallback_matches_php_override_and_partial_rules",
+  "conformance/fixtures/assets.json#asset:available-cdn-fallback",
+  "conformance/fixtures/assets.json#asset:available-local-override",
+  "conformance/fixtures/assets.json#asset:available-partial-local",
+]
+
+[[ability]]
+id = "asset.public-path"
+upstream = "GraphiQLAsset::publicPath($path) resolves <base_path>/public/<path>"
+status = "planned"
+core = false
+tests = [
+  "conformance/fixtures/assets.json#asset:public-path",
+]
+
+[[ability]]
+id = "asset.local-url"
+upstream = "GraphiQLAsset::localURL($path) builds the application asset URL for a local file"
+status = "planned"
+core = false
+tests = [
+  "conformance/fixtures/assets.json#asset:local-url",
+]
+
+[[ability]]
+id = "command.download-assets"
+upstream = "DownloadAssetsCommand (graphiql:download-assets) downloads all seven assets to public/vendor/graphiql/ with 30s timeout and [1s, 2s, 4s] retries"
+status = "planned"
+core = true
+tests = [
+  "crates/laravel-rust-graphiql-core/tests/conformance.rs::download_order_matches_php_command_fixture",
+  "conformance/fixtures/assets.json#command:download-assets-metadata",
+]
+
+# ------------------------------------------------------------------------------
+# Service provider and Laravel/Lumen hooks
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "provider.register-and-boot"
+upstream = "GraphiQLServiceProvider merges config, registers graphiql:download-assets command, loads views, and conditionally registers routes"
+status = "planned"
+core = true
+tests = [
+  "conformance/fixtures/routes.json#provider:publishes-and-views",
+]
+
+[[ability]]
+id = "provider.publish"
+upstream = "GraphiQLServiceProvider::publishes tags graphiql-config and graphiql-view for vendor:publish"
+status = "diverged"
+core = false
+reason = "Laravel for Rust 0.3 has no vendor:publish Artisan command or PHP config files. Applications configure GraphiQLConfig via environment variables or with_config() and customize markup via PageOptions or a custom graphiql::index view."
+tests = [
+  "conformance/fixtures/routes.json#provider:publishes-and-views",
+]
+
+[[ability]]
+id = "provider.lumen"
+upstream = "Lumen compatibility branches in GraphiQLServiceProvider and GraphiQLAsset"
+status = "diverged"
+core = false
+reason = "Lumen is a PHP micro-framework with no Rust counterpart. Applications on Laravel for Rust 0.3 use laravel-rust-graphiql, and applications outside Laravel use laravel-rust-graphiql-core directly."

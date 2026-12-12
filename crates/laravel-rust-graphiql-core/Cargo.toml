@@ -1,0 +1,30 @@
+[package]
+name = "laravel-rust-graphiql-core"
+description = "Rust port of mll-lab/laravel-graphiql: framework-free GraphiQL HTML renderer, Subresource Integrity hashes, CSP nonce and URL validation. Community package, not affiliated with Laravel."
+documentation = "https://docs.rs/laravel-rust-graphiql-core"
+readme = "README.md"
+keywords = ["laravel", "graphql", "graphiql", "laravel-graphiql", "mll-lab"]
+categories = ["web-programming"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE", "Cargo.toml"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+base64 = "0.23"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+subtle = "2"
+thiserror = "2"
+url = "2"
+
+[dev-dependencies]
+# 1.0.157 is the first version without RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+serde_json = "1.0.157"
+
+[lints]
+workspace = true

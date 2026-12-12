@@ -1,22 +1,30 @@
-# Conformance
+# Conformance fixtures
 
-PHP is the oracle. The pinned PHP project in `php/` runs every case in `cases/` through
-mll-lab/laravel-graphiql and writes the results to `fixtures/`. The Rust tests compare the package's
-output with those fixtures.
+PHP parity fixtures generated directly from `mll-lab/laravel-graphiql` v4.2.0
+(commit `b70645ca18eb90fda7cb3b6791d8de0e379b18ed`) using Orchestra Testbench and
+Laravel 13 without making any network requests.
 
-```text
-conformance/
-├── cases/       inputs, one case per call or scenario, each with a stable id
-├── php/         the Composer project that pins mll-lab/laravel-graphiql v4.2.0
-├── fixtures/    PHP's output, generated and committed, with provenance
-└── generate.sh  the regeneration command named in parity.toml
-```
+## Layout
 
-Regenerate in the pinned image (`[environment] image` in `parity.toml`), then compare:
+- `conformance/php/composer.json` and `composer.lock`: pinned PHP environment.
+- `conformance/php/generate.php`: boots real Laravel applications with
+  `MLL\GraphiQL\GraphiQLServiceProvider` and writes deterministic JSON facts.
+- `conformance/fixtures/`: generated fixture files (`config.json`, `assets.json`,
+  `routes.json`, `render.json`) and `manifest.json` provenance.
+
+## Case count rule
+
+`[fixtures] count` in `parity.toml` equals the total number of entries across the
+top-level `cases` arrays of every fixture file listed in `conformance/fixtures/manifest.json`
+(currently 30 cases across 4 files).
+
+## Regenerating
+
+In CI or any environment with the pinned PHP image:
 
 ```sh
 scripts/kit parity regenerate
-scripts/kit parity check     # fails if the committed fixtures differ from what PHP generates
 ```
 
-Never edit a fixture by hand. The php-parity skill describes cases, diffs and differences from PHP.
+The regeneration command is deterministic and touches no files outside
+`conformance/fixtures/`.

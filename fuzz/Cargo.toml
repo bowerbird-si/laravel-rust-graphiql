@@ -1,0 +1,27 @@
+[package]
+name = "laravel-rust-graphiql-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+laravel-rust-graphiql-core = { path = "../crates/laravel-rust-graphiql-core" }
+libfuzzer-sys = "0.4"
+serde_json = "1.0.157"
+
+[[bin]]
+name = "urls_and_sri"
+path = "fuzz_targets/urls_and_sri.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "render_escaping"
+path = "fuzz_targets/render_escaping.rs"
+test = false
+doc = false
+bench = false

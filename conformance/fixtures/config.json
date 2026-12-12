@@ -1,0 +1,67 @@
+{
+    "cases": [
+        {
+            "id": "config:defaults",
+            "env": {},
+            "config": {
+                "routes": {
+                    "/graphiql": {
+                        "name": "graphiql",
+                        "endpoint": "/graphql",
+                        "subscription-endpoint": null
+                    }
+                },
+                "enabled": true
+            }
+        },
+        {
+            "id": "config:enabled-env-true",
+            "env": {
+                "GRAPHIQL_ENABLED": "true"
+            },
+            "enabled": true
+        },
+        {
+            "id": "config:enabled-env-false",
+            "env": {
+                "GRAPHIQL_ENABLED": "false"
+            },
+            "enabled": false
+        },
+        {
+            "id": "config:enabled-unset-in-production",
+            "app_env": "production",
+            "enabled": true,
+            "routes_registered": 1
+        },
+        {
+            "id": "config:subscription-endpoint-env",
+            "env": {
+                "GRAPHIQL_SUBSCRIPTION_ENDPOINT": "wss://api.example.com/graphql"
+            },
+            "subscription_endpoint": "wss://api.example.com/graphql"
+        },
+        {
+            "id": "config:multiple-routes",
+            "routes": {
+                "/graphiql": {
+                    "name": "graphiql.public",
+                    "endpoint": "/graphql",
+                    "subscription-endpoint": null
+                },
+                "/admin/graphiql": {
+                    "name": "graphiql.admin",
+                    "endpoint": "/admin/graphql",
+                    "subscription-endpoint": "wss://admin.example.com/graphql",
+                    "middleware": [
+                        "web"
+                    ]
+                }
+            },
+            "registered_uris": [
+                "graphiql",
+                "admin/graphiql"
+            ]
+        }
+    ]
+}

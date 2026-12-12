@@ -1,0 +1,18 @@
+{
+    "format_version": 1,
+    "generator": "conformance/php/generate.php",
+    "php": "8.5",
+    "packages": {
+        "laravel/framework": "v13.46.0",
+        "mll-lab/laravel-graphiql": "v4.2.0",
+        "orchestra/testbench": "v11.4.0"
+    },
+    "upstream_commit": "b70645ca18eb90fda7cb3b6791d8de0e379b18ed",
+    "cases": 30,
+    "files": [
+        "config.json",
+        "assets.json",
+        "routes.json",
+        "render.json"
+    ]
+}

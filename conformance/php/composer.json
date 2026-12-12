@@ -5,9 +5,12 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "mll-lab/laravel-graphiql": "v4.2.0"
+        "laravel/framework": "^13.0",
+        "mll-lab/laravel-graphiql": "4.2.0",
+        "orchestra/testbench": "^11.0"
     },
     "config": {
-        "sort-packages": true
+        "sort-packages": true,
+        "platform-check": false
     }
 }

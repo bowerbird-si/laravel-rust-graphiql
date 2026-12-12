@@ -1,0 +1,110 @@
+{
+    "cases": [
+        {
+            "id": "asset:constants",
+            "assets": {
+                "react_js": {
+                    "local_path": "vendor/graphiql/react.production.min.js",
+                    "source_url": "https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"
+                },
+                "react_dom_js": {
+                    "local_path": "vendor/graphiql/react-dom.production.min.js",
+                    "source_url": "https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"
+                },
+                "graphiql_css": {
+                    "local_path": "vendor/graphiql/graphiql.css",
+                    "source_url": "https://cdn.jsdelivr.net/npm/graphiql@4/dist/style.css"
+                },
+                "plugin_explorer_css": {
+                    "local_path": "vendor/graphiql/graphiql-plugin-explorer.css",
+                    "source_url": "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/style.css"
+                },
+                "favicon": {
+                    "local_path": "vendor/graphiql/favicon.ico",
+                    "source_url": "https://raw.githubusercontent.com/graphql/graphql.github.io/source/public/favicon.ico"
+                },
+                "graphiql_js": {
+                    "local_path": "vendor/graphiql/graphiql.js",
+                    "source_url": "https://cdn.jsdelivr.net/npm/graphiql@4/dist/index.umd.js"
+                },
+                "plugin_explorer_js": {
+                    "local_path": "vendor/graphiql/graphiql-plugin-explorer.js",
+                    "source_url": "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/index.umd.js"
+                }
+            }
+        },
+        {
+            "id": "asset:available-cdn-fallback",
+            "resolved": {
+                "react_js": "https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js",
+                "react_dom_js": "https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js",
+                "graphiql_css": "https://cdn.jsdelivr.net/npm/graphiql@4/dist/style.css",
+                "plugin_explorer_css": "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/style.css",
+                "favicon": "https://raw.githubusercontent.com/graphql/graphql.github.io/source/public/favicon.ico",
+                "graphiql_js": "https://cdn.jsdelivr.net/npm/graphiql@4/dist/index.umd.js",
+                "plugin_explorer_js": "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/index.umd.js"
+            }
+        },
+        {
+            "id": "asset:available-local-override",
+            "app_url": "http://localhost",
+            "resolved": {
+                "react_js": "http://localhost/vendor/graphiql/react.production.min.js",
+                "react_dom_js": "http://localhost/vendor/graphiql/react-dom.production.min.js",
+                "graphiql_css": "http://localhost/vendor/graphiql/graphiql.css",
+                "plugin_explorer_css": "http://localhost/vendor/graphiql/graphiql-plugin-explorer.css",
+                "favicon": "http://localhost/vendor/graphiql/favicon.ico",
+                "graphiql_js": "http://localhost/vendor/graphiql/graphiql.js",
+                "plugin_explorer_js": "http://localhost/vendor/graphiql/graphiql-plugin-explorer.js"
+            }
+        },
+        {
+            "id": "asset:available-partial-local",
+            "present_locally": [
+                "react_js",
+                "favicon"
+            ],
+            "resolved": {
+                "react_js": "http://localhost/vendor/graphiql/react.production.min.js",
+                "react_dom_js": "https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js",
+                "graphiql_css": "https://cdn.jsdelivr.net/npm/graphiql@4/dist/style.css",
+                "plugin_explorer_css": "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/style.css",
+                "favicon": "http://localhost/vendor/graphiql/favicon.ico",
+                "graphiql_js": "https://cdn.jsdelivr.net/npm/graphiql@4/dist/index.umd.js",
+                "plugin_explorer_js": "https://cdn.jsdelivr.net/npm/@graphiql/plugin-explorer@4/dist/index.umd.js"
+            }
+        },
+        {
+            "id": "asset:public-path",
+            "input": "vendor/graphiql/graphiql.js",
+            "relative_to_base_path": "public/vendor/graphiql/graphiql.js"
+        },
+        {
+            "id": "asset:local-url",
+            "input": "vendor/graphiql/graphiql.js",
+            "http_localhost": "http://localhost/vendor/graphiql/graphiql.js",
+            "https_custom": "https://api.example.com/vendor/graphiql/graphiql.js"
+        },
+        {
+            "id": "command:download-assets-metadata",
+            "registered": true,
+            "name": "graphiql:download-assets",
+            "description": "Download the newest version of the GraphiQL assets to serve them locally.",
+            "download_order": [
+                "vendor/graphiql/react.production.min.js",
+                "vendor/graphiql/react-dom.production.min.js",
+                "vendor/graphiql/graphiql.css",
+                "vendor/graphiql/graphiql-plugin-explorer.css",
+                "vendor/graphiql/graphiql.js",
+                "vendor/graphiql/graphiql-plugin-explorer.js",
+                "vendor/graphiql/favicon.ico"
+            ],
+            "timeout_seconds": 30,
+            "retry_backoff_ms": [
+                1000,
+                2000,
+                4000
+            ]
+        }
+    ]
+}

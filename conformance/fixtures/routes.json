@@ -1,0 +1,187 @@
+{
+    "cases": [
+        {
+            "id": "route:default-registered",
+            "routes": [
+                {
+                    "uri": "graphiql",
+                    "methods": [
+                        "GET",
+                        "HEAD"
+                    ],
+                    "name": "graphiql",
+                    "domain": null,
+                    "prefix": null,
+                    "middleware": [],
+                    "action": "MLL\\GraphiQL\\GraphiQLController"
+                }
+            ],
+            "response_status": 200,
+            "content_type_is_html": true
+        },
+        {
+            "id": "route:disabled-not-registered",
+            "routes": [],
+            "response_status": 404
+        },
+        {
+            "id": "route:multiple-routes",
+            "routes": [
+                {
+                    "uri": "graphiql",
+                    "methods": [
+                        "GET",
+                        "HEAD"
+                    ],
+                    "name": "graphiql.v1",
+                    "domain": null,
+                    "prefix": null,
+                    "middleware": [],
+                    "action": "MLL\\GraphiQL\\GraphiQLController"
+                },
+                {
+                    "uri": "v2/graphiql",
+                    "methods": [
+                        "GET",
+                        "HEAD"
+                    ],
+                    "name": "graphiql.v2",
+                    "domain": null,
+                    "prefix": null,
+                    "middleware": [],
+                    "action": "MLL\\GraphiQL\\GraphiQLController"
+                }
+            ],
+            "v1_status": 200,
+            "v1_fetcher_url": "/graphql",
+            "v2_status": 200,
+            "v2_fetcher_url": "/v2/graphql",
+            "v2_fetcher_subscription_url": "wss://example.com/v2/graphql"
+        },
+        {
+            "id": "route:name-custom",
+            "routes": [
+                {
+                    "uri": "custom-ide",
+                    "methods": [
+                        "GET",
+                        "HEAD"
+                    ],
+                    "name": "custom.graphiql",
+                    "domain": null,
+                    "prefix": null,
+                    "middleware": [],
+                    "action": "MLL\\GraphiQL\\GraphiQLController"
+                }
+            ],
+            "named_url": "http://localhost/custom-ide"
+        },
+        {
+            "id": "route:middleware-attached",
+            "routes": [
+                {
+                    "uri": "graphiql",
+                    "methods": [
+                        "GET",
+                        "HEAD"
+                    ],
+                    "name": "graphiql",
+                    "domain": null,
+                    "prefix": null,
+                    "middleware": [
+                        "MarkerHeaderMiddleware:custom-tag"
+                    ],
+                    "action": "MLL\\GraphiQL\\GraphiQLController"
+                }
+            ],
+            "response_status": 200,
+            "marker_header": "custom-tag"
+        },
+        {
+            "id": "route:prefix",
+            "routes": [
+                {
+                    "uri": "admin/graphiql",
+                    "methods": [
+                        "GET",
+                        "HEAD"
+                    ],
+                    "name": "graphiql",
+                    "domain": null,
+                    "prefix": "admin",
+                    "middleware": [],
+                    "action": "MLL\\GraphiQL\\GraphiQLController"
+                }
+            ],
+            "get_prefixed_status": 404
+        },
+        {
+            "id": "route:domain",
+            "routes": [
+                {
+                    "uri": "graphiql",
+                    "methods": [
+                        "GET",
+                        "HEAD"
+                    ],
+                    "name": "graphiql",
+                    "domain": "graphql.example.com",
+                    "prefix": null,
+                    "middleware": [],
+                    "action": "MLL\\GraphiQL\\GraphiQLController"
+                }
+            ],
+            "matching_host_status": 200,
+            "other_host_status": 404
+        },
+        {
+            "id": "route:path-root",
+            "routes": [
+                {
+                    "uri": "/",
+                    "methods": [
+                        "GET",
+                        "HEAD"
+                    ],
+                    "name": "graphiql.root",
+                    "domain": null,
+                    "prefix": null,
+                    "middleware": [],
+                    "action": "MLL\\GraphiQL\\GraphiQLController"
+                }
+            ],
+            "response_status": 200,
+            "fetcher_url": "/graphql"
+        },
+        {
+            "id": "route:path-trailing-slash",
+            "response_status": 200,
+            "fetcher_url": "/graphql"
+        },
+        {
+            "id": "route:path-unconfigured-404",
+            "request_path": "/unknown",
+            "error": {
+                "status": 404,
+                "message": "No graphiql route config found for '/unknown'."
+            }
+        },
+        {
+            "id": "controller:maybe-url",
+            "inputs": {
+                "null": null,
+                "relative": "/graphql",
+                "https": "https://api.example.com/graphql",
+                "wss": "wss://api.example.com/graphql",
+                "javascript": "javascript:alert(1)"
+            }
+        },
+        {
+            "id": "provider:publishes-and-views",
+            "view_namespace_registered": true,
+            "publish_config_count": 1,
+            "publish_view_count": 1,
+            "download_command_registered": true
+        }
+    ]
+}
