@@ -923,7 +923,20 @@ async fn download_assets_follows_an_explicitly_allowlisted_redirect_host() {
     let temp = TempDirGuard::new("allowlisted-redirect");
     let target_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let target = target_listener.local_addr().unwrap();
-    let target_router = Router::new().route("/asset", get(|| async { REDIRECT_ASSET_BODY }));
+    let saw_referer = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw_referer_handler = Arc::clone(&saw_referer);
+    let target_router = Router::new().route(
+        "/asset",
+        get(move |headers: laravel::http::HeaderMap| {
+            let saw_referer = Arc::clone(&saw_referer_handler);
+            async move {
+                if headers.contains_key(laravel::http::header::REFERER) {
+                    saw_referer.store(true, Ordering::SeqCst);
+                }
+                REDIRECT_ASSET_BODY
+            }
+        }),
+    );
     let target_server = tokio::spawn(async move {
         laravel::axum::serve(target_listener, target_router)
             .await
@@ -943,7 +956,7 @@ async fn download_assets_follows_an_explicitly_allowlisted_redirect_host() {
     });
 
     let result = download_loopback_assets(
-        &format!("http://localhost:{source_port}/start"),
+        &format!("http://localhost:{source_port}/start?sig=secret-mirror-token"),
         "127.0.0.1",
         temp.path(),
     )
@@ -951,6 +964,11 @@ async fn download_assets_follows_an_explicitly_allowlisted_redirect_host() {
     source_server.abort();
     target_server.abort();
     result.unwrap();
+
+    assert!(
+        !saw_referer.load(Ordering::SeqCst),
+        "redirect target must not receive Referer from signed mirror URL"
+    );
 
     for kind in AssetKind::ALL_DOWNLOAD_ORDER {
         let written = std::fs::read_to_string(public_path(temp.path(), kind.local_path()).unwrap()).unwrap();

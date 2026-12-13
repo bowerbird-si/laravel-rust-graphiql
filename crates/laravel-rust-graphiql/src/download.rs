@@ -244,25 +244,27 @@ async fn fetch_once(
         .ensure_successful()
         .configure_transport(move |builder| {
             let allowed = allowed_hosts_owned.clone();
-            builder.redirect(client::reqwest::redirect::Policy::custom(move |attempt| {
-                if allowed.is_empty() {
-                    return attempt.error("HTTP redirects are disabled during GraphiQL asset downloads");
-                }
-                if attempt.previous().len() > MAX_REDIRECT_HOPS {
-                    return attempt.error("too many redirects");
-                }
-                if !allow_http && attempt.url().scheme() != "https" {
-                    return attempt.error("refusing redirect to non-HTTPS URL");
-                }
-                let Some(host) = attempt.url().host_str() else {
-                    return attempt.error("refusing redirect without host");
-                };
-                if !allowed.iter().any(|h| h.eq_ignore_ascii_case(host)) {
-                    return attempt
-                        .error("refusing redirect to host outside allowed_download_redirect_hosts");
-                }
-                attempt.follow()
-            }))
+            builder
+                .referer(false)
+                .redirect(client::reqwest::redirect::Policy::custom(move |attempt| {
+                    if allowed.is_empty() {
+                        return attempt.error("HTTP redirects are disabled during GraphiQL asset downloads");
+                    }
+                    if attempt.previous().len() > MAX_REDIRECT_HOPS {
+                        return attempt.error("too many redirects");
+                    }
+                    if !allow_http && attempt.url().scheme() != "https" {
+                        return attempt.error("refusing redirect to non-HTTPS URL");
+                    }
+                    let Some(host) = attempt.url().host_str() else {
+                        return attempt.error("refusing redirect without host");
+                    };
+                    if !allowed.iter().any(|h| h.eq_ignore_ascii_case(host)) {
+                        return attempt
+                            .error("refusing redirect to host outside allowed_download_redirect_hosts");
+                    }
+                    attempt.follow()
+                }))
         });
 
     let streamed = request.stream().await.map_err(|err| Error::DownloadFailed {
