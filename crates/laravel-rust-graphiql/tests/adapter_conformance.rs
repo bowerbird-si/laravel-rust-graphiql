@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use laravel::Application;
+use laravel::axum::{Router, extract::Path as RoutePath, response::Redirect, routing::get};
 use laravel::config::Env;
 use laravel::http::{Middleware, Next, Request, Response, client};
 use laravel::testing::{MakesConsoleRequests, MakesHttpRequests};
@@ -632,6 +633,45 @@ async fn local_assets_public_path_and_local_url_match_php() {
 }
 
 #[tokio::test]
+async fn root_relative_local_assets_ignore_proxy_headers_and_keep_cdn_fallback() {
+    let temp = TempDirGuard::new("root-relative-local-assets");
+    let local_asset = AssetKind::GraphiqlJs.local_path();
+    let dest = public_path(temp.path(), local_asset).unwrap();
+    std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    std::fs::write(&dest, "/* synthetic local asset */").unwrap();
+
+    let app = Application::configure()
+        .replace_env(base_env(&[
+            ("APP_ENV", "local"),
+            ("APP_BASE_PATH", temp.path().to_str().unwrap()),
+            ("ASSET_URL", "https://assets.example.test/static"),
+            ("GRAPHIQL_ROOT_RELATIVE_LOCAL_ASSETS", "true"),
+        ]))
+        .with_providers(|providers| {
+            providers.add(GraphiQLServiceProvider::new());
+        })
+        .create();
+    let config = app.config().section::<GraphiQLConfig>();
+    assert!(config.root_relative_local_assets);
+
+    let body = app
+        .get("/graphiql")
+        .header("Host", "request.example.test")
+        .header("Forwarded", "proto=https;host=proxy.example.test")
+        .header("X-Forwarded-Host", "proxy.example.test")
+        .await
+        .assert_ok()
+        .text();
+
+    assert!(body.contains(&format!("src=\"/{local_asset}\"")));
+    assert!(!body.contains("request.example.test"));
+    assert!(!body.contains("proxy.example.test"));
+    assert!(!body.contains("assets.example.test"));
+    assert!(body.contains(config.assets.react_js.url.as_str()));
+    assert!(body.contains("integrity=\"sha384-"));
+}
+
+#[tokio::test]
 async fn download_assets_command_downloads_verifies_sri_and_retries() {
     let cases = load_fixture_cases("assets.json");
     let cmd_id = "command:download-assets-metadata";
@@ -839,6 +879,131 @@ async fn download_assets_rejects_sri_mismatch_oversize_and_http_urls() {
         .await
         .assert_failed()
         .assert_error_output_contains("non-HTTPS");
+}
+
+const REDIRECT_ASSET_BODY: &str = "/* loopback test asset */";
+
+async fn download_loopback_assets(url: &str, allowed_host: &str, base_path: &Path) -> Result<(), Error> {
+    let mut assets = Assets::cdn();
+    let sri = SriHash::compute(SriAlgorithm::Sha384, REDIRECT_ASSET_BODY.as_bytes());
+    let asset = Asset::with_integrity(AssetUrl::parse(url)?, sri);
+    for kind in AssetKind::ALL_DOWNLOAD_ORDER {
+        assets.set(kind, asset.clone());
+    }
+    let app = Application::configure()
+        .replace_env(base_env(&[
+            ("APP_ENV", "local"),
+            (
+                "APP_BASE_PATH",
+                base_path
+                    .to_str()
+                    .unwrap_or_else(|| panic!("non-UTF-8 test path")),
+            ),
+            ("GRAPHIQL_ALLOWED_REDIRECT_HOSTS", allowed_host),
+            ("GRAPHIQL_ALLOW_INSECURE_DOWNLOAD_HTTP", "true"),
+            ("GRAPHIQL_DOWNLOAD_RETRY_BACKOFF_MS", ""),
+            ("GRAPHIQL_DOWNLOAD_TIMEOUT", "5"),
+        ]))
+        .with_providers(|providers| {
+            providers.add(GraphiQLServiceProvider::new());
+        })
+        .with_config(move |config, _| {
+            config.section_mut::<GraphiQLConfig>().assets = assets.clone();
+        })
+        .create();
+    app.scope(async || {
+        let config = app.config().section::<GraphiQLConfig>();
+        download_assets(config, base_path).await.map(|_| ())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn download_assets_follows_an_explicitly_allowlisted_redirect_host() {
+    let temp = TempDirGuard::new("allowlisted-redirect");
+    let target_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let target = target_listener.local_addr().unwrap();
+    let target_router = Router::new().route("/asset", get(|| async { REDIRECT_ASSET_BODY }));
+    let target_server = tokio::spawn(async move {
+        laravel::axum::serve(target_listener, target_router)
+            .await
+            .unwrap();
+    });
+
+    let source_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let source_port = source_listener.local_addr().unwrap().port();
+    let source_router = Router::new().route(
+        "/start",
+        get(move || async move { Redirect::temporary(&format!("http://{target}/asset")) }),
+    );
+    let source_server = tokio::spawn(async move {
+        laravel::axum::serve(source_listener, source_router)
+            .await
+            .unwrap();
+    });
+
+    let result = download_loopback_assets(
+        &format!("http://localhost:{source_port}/start"),
+        "127.0.0.1",
+        temp.path(),
+    )
+    .await;
+    source_server.abort();
+    target_server.abort();
+    result.unwrap();
+
+    for kind in AssetKind::ALL_DOWNLOAD_ORDER {
+        let written = std::fs::read_to_string(public_path(temp.path(), kind.local_path()).unwrap()).unwrap();
+        assert_eq!(written, REDIRECT_ASSET_BODY);
+    }
+}
+
+#[tokio::test]
+async fn download_assets_allows_five_redirects_and_refuses_the_sixth() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let handler_hits = Arc::clone(&hits);
+    let router = Router::new()
+        .route(
+            "/hop/{remaining}",
+            get(|RoutePath(remaining): RoutePath<u8>| async move {
+                Redirect::temporary(&format!("/hop/{}", remaining - 1))
+            }),
+        )
+        .route(
+            "/hop/0",
+            get(move || async move {
+                handler_hits.fetch_add(1, Ordering::SeqCst);
+                REDIRECT_ASSET_BODY
+            }),
+        );
+    let server = tokio::spawn(async move {
+        laravel::axum::serve(listener, router).await.unwrap();
+    });
+
+    let within_limit = TempDirGuard::new("five-redirects");
+    let success = download_loopback_assets(
+        &format!("http://{address}/hop/5"),
+        "127.0.0.1",
+        within_limit.path(),
+    )
+    .await;
+    let allowed_hits = hits.load(Ordering::SeqCst);
+
+    let over_limit = TempDirGuard::new("six-redirects");
+    let refusal =
+        download_loopback_assets(&format!("http://{address}/hop/6"), "127.0.0.1", over_limit.path()).await;
+    server.abort();
+
+    success.unwrap();
+    assert_eq!(allowed_hits, AssetKind::ALL_DOWNLOAD_ORDER.len());
+    assert!(
+        matches!(refusal, Err(Error::DownloadFailed { .. })),
+        "{refusal:?}"
+    );
+    assert_eq!(hits.load(Ordering::SeqCst), allowed_hits);
+    assert!(!over_limit.path().join("public").exists());
 }
 
 #[tokio::test]

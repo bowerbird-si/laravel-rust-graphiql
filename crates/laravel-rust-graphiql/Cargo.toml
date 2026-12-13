@@ -23,7 +23,7 @@ minijinja = ["laravel-rust/minijinja"]
 cap-primitives = "4"
 cap-std = "4"
 laravel-rust = { workspace = true }
-laravel-rust-graphiql-core = { version = "0.1.0", path = "../laravel-rust-graphiql-core" }
+laravel-rust-graphiql-core = { version = "0.1.1", path = "../laravel-rust-graphiql-core" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "rt", "time"] }

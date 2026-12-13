@@ -11,6 +11,7 @@ Configure `GraphiQLConfig` and per-route `RouteConfig` entries via environment v
 | `GRAPHIQL_ENABLED` | `bool` | unset (`local` only) | Explicitly enable (`true`) or disable (`false`) route registration in any environment |
 | `GRAPHIQL_SUBSCRIPTION_ENDPOINT` | `SubscriptionUrl` | unset | Sets `subscription_endpoint` on the default `/graphiql` route (`ws://`, `wss://`, `http://`, `https://`, or `/...`) |
 | `ASSET_URL` | `AssetUrl` | unset | Optional base URL root for locally served assets under `public/vendor/graphiql/` (matches PHP's `config('app.asset_url')`) |
+| `GRAPHIQL_ROOT_RELATIVE_LOCAL_ASSETS` | `bool` | `false` | Use `/vendor/graphiql/...` URLs for local assets, overriding `ASSET_URL` when enabled |
 | `GRAPHIQL_DOWNLOAD_TIMEOUT` | seconds (`u64`) | `30` | Per-attempt whole-transfer deadline for `graphiql:download-assets` |
 | `GRAPHIQL_DOWNLOAD_RETRY_BACKOFF_MS` | comma-separated `u64` | `1000,2000,4000` | Backoff delays in milliseconds between failed download attempts |
 | `GRAPHIQL_MAX_DOWNLOAD_BYTES` | `usize` | `5242880` (5 MiB) | Maximum allowed byte size for each downloaded asset |

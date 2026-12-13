@@ -41,8 +41,9 @@ pub fn local_url(relative_path: &str) -> Result<AssetUrl, Error> {
     Ok(AssetUrl::parse(url)?)
 }
 
-/// Builds the application URL for a local asset path, honoring [`GraphiQLConfig::asset_url`]
-/// (`ASSET_URL`) when set and falling back to [`local_url`] otherwise.
+/// Builds the application URL for a local asset path. Root-relative mode takes precedence.
+/// Otherwise, use [`GraphiQLConfig::asset_url`] (`ASSET_URL`) when configured or [`local_url`]
+/// to resolve against the request origin.
 ///
 /// PHP equivalent: `GraphiQLAsset::localURL($path)` (`UrlGenerator::asset()`).
 ///
@@ -52,13 +53,13 @@ pub fn local_url(relative_path: &str) -> Result<AssetUrl, Error> {
 ///
 /// # Panics
 ///
-/// Panics outside an active Laravel application context when [`GraphiQLConfig::asset_url`] is
-/// `None`.
+/// Panics outside an active Laravel application context when root-relative mode is off and
+/// [`GraphiQLConfig::asset_url`] is `None`.
 pub fn local_url_for_config(config: &GraphiQLConfig, relative_path: &str) -> Result<AssetUrl, Error> {
-    if let Some(asset_root) = &config.asset_url {
-        return local_url_with_origin(asset_root.as_str(), relative_path);
+    match configured_asset_origin(config) {
+        Some(origin) => local_url_with_origin(origin, relative_path),
+        None => local_url(relative_path),
     }
-    local_url(relative_path)
 }
 
 /// Builds the application URL for a local asset path against an explicit `origin` (for example
@@ -100,8 +101,8 @@ pub fn available_assets(configured: &Assets, base_path: &Path) -> Result<Assets,
     )?)
 }
 
-/// Resolves all seven GraphiQL assets against `<base_path>/public/`, honoring
-/// [`GraphiQLConfig::asset_url`] (`ASSET_URL`) when set.
+/// Resolves all seven GraphiQL assets against `<base_path>/public/`.
+/// Local overrides use the same origin selection as [`local_url_for_config`].
 ///
 /// # Errors
 ///
@@ -111,10 +112,18 @@ pub fn available_assets_for_config(
     config: &GraphiQLConfig,
     base_path: &Path,
 ) -> Result<Assets, Error> {
-    if let Some(asset_root) = &config.asset_url {
-        return available_assets_with_origin(configured, base_path, asset_root.as_str());
+    match configured_asset_origin(config) {
+        Some(origin) => available_assets_with_origin(configured, base_path, origin),
+        None => available_assets(configured, base_path),
     }
-    available_assets(configured, base_path)
+}
+
+fn configured_asset_origin(config: &GraphiQLConfig) -> Option<&str> {
+    if config.root_relative_local_assets {
+        Some("")
+    } else {
+        config.asset_url.as_ref().map(AssetUrl::as_str)
+    }
 }
 
 /// Resolves all seven GraphiQL assets against `<base_path>/public/` using an explicit `origin`
@@ -213,6 +222,22 @@ mod tests {
             PathBuf::from("/srv/app/public/vendor/graphiql/graphiql.js")
         );
         assert!(public_path(base, "../.env").is_err());
+    }
+
+    #[test]
+    fn local_url_root_relative_mode_needs_no_application_context() {
+        let mut config = GraphiQLConfig::default();
+        assert!(!config.root_relative_local_assets);
+        config.asset_url = Some(AssetUrl::parse("https://assets.example.com/static").unwrap());
+
+        let config = config.with_root_relative_local_assets(true);
+        assert_eq!(
+            local_url_for_config(&config, GRAPHIQL_JS_LOCAL_PATH)
+                .unwrap()
+                .as_str(),
+            "/vendor/graphiql/graphiql.js"
+        );
+        assert!(local_url_for_config(&config, "../.env").is_err());
     }
 
     #[test]

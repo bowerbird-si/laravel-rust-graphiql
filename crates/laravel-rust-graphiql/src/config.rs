@@ -379,6 +379,12 @@ pub struct GraphiQLConfig {
     #[env("ASSET_URL")]
     pub asset_url: Option<AssetUrl>,
 
+    /// Emit root-relative URLs for local overrides (`GRAPHIQL_ROOT_RELATIVE_LOCAL_ASSETS`,
+    /// default: `false`). When enabled, local URLs use the origin root regardless of `ASSET_URL`
+    /// or request origin. The PHP `GraphiQLAsset::localURL` has no equivalent switch.
+    #[env("GRAPHIQL_ROOT_RELATIVE_LOCAL_ASSETS", default = false)]
+    pub root_relative_local_assets: bool,
+
     /// Default assets used when local files under `public/vendor/graphiql/` are absent.
     /// Defaults to pinned CDN URLs with verified SHA-384 SRI hashes.
     pub assets: Assets,
@@ -426,6 +432,22 @@ impl GraphiQLConfig {
     #[must_use]
     pub fn is_enabled(&self, env: &Environment) -> bool {
         self.enabled.unwrap_or_else(|| env.is_local())
+    }
+
+    /// Sets whether local overrides use root-relative URLs.
+    ///
+    /// The PHP `GraphiQLAsset::localURL` has no equivalent switch.
+    ///
+    /// ```
+    /// use laravel_rust_graphiql::GraphiQLConfig;
+    ///
+    /// let config = GraphiQLConfig::default().with_root_relative_local_assets(true);
+    /// assert!(config.root_relative_local_assets);
+    /// ```
+    #[must_use]
+    pub fn with_root_relative_local_assets(mut self, enabled: bool) -> Self {
+        self.root_relative_local_assets = enabled;
+        self
     }
 
     /// Appends a [`RouteConfig`] entry to [`Self::routes`].

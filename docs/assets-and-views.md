@@ -36,7 +36,8 @@ What `graphiql:download-assets` guarantees:
    headers, and full body transfer (stricter than PHP's stream read timeout) and `[1000, 2000, 4000]`
    ms retry backoff.
 3. Requires `https://` by default (unless `allow_insecure_download_http = true`) and refuses HTTP
-   redirects unless the target host is listed in `allowed_download_redirect_hosts`.
+   redirects unless the target host is listed in `allowed_download_redirect_hosts`. The downloader
+   follows up to five redirects per attempt.
 4. Streams responses with a 5 MiB per-file limit (`Error::DownloadTooLarge`).
 5. Verifies each file's bytes in constant time against its configured `SriHash` before writing
    (`CoreError::IntegrityMismatch`); tampered bytes are never written to disk.
@@ -48,6 +49,12 @@ Whenever a regular (non-symlink) file exists under `public/vendor/graphiql/<name
 `laravel::url::to`) and falls back to the CDN asset for any remaining files. Local files omit the
 cross-origin CDN SRI attribute, so write access to `public/vendor/graphiql/` grants control over
 JavaScript served on your application origin.
+
+If your application serves `/vendor/graphiql/` at the site root behind a reverse proxy, set
+`GRAPHIQL_ROOT_RELATIVE_LOCAL_ASSETS=true` or set
+`GraphiQLConfig::root_relative_local_assets` to `true` in `with_config`. Local overrides then use
+URLs such as `/vendor/graphiql/graphiql.js`, independent of the request origin and `ASSET_URL`.
+Assets without a local override keep their configured CDN URLs and SRI hashes.
 
 ## Customizing the view
 

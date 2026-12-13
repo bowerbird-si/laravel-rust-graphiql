@@ -8,6 +8,17 @@ While the major version is `0`, breaking changes bump the minor version (`0.x.0`
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+### Added
+
+- Opt in to root-relative URLs for local assets using `GRAPHIQL_ROOT_RELATIVE_LOCAL_ASSETS`
+  or `GraphiQLConfig::root_relative_local_assets`. The default keeps the existing URL resolution.
+
+### Tests
+
+- Verify an explicitly allowlisted redirect host and the five-redirect limit over loopback HTTP.
+
 ## [0.1.0] - 2026-12-12
 
 Requires `laravel-rust` 0.3 and Rust 1.99 or newer (edition 2024).

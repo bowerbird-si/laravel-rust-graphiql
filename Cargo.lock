@@ -1701,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-graphiql"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cap-primitives",
  "cap-std",
@@ -1716,7 +1716,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-graphiql-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64",
  "serde",
