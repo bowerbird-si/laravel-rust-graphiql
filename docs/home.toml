@@ -1,7 +1,7 @@
 # Package landing page on oss.bowerbird.si.
 
 tagline = "GraphiQL 4 IDE routes, SRI-pinned HTML renderer and asset downloader for Laravel for Rust."
-lead = "A Rust port of mll-lab/laravel-graphiql v4.2.0 for Laravel for Rust 0.3. It serves the GraphiQL 4 explorer on configurable routes, pins CDN assets with SHA-384 Subresource Integrity hashes, propagates per-request CSP nonces, disables routes outside local development unless opted in, and ships a framework-free core crate."
+lead = "A Rust port of mll-lab/laravel-graphiql v4.2.0 for Laravel for Rust 0.4. It serves the GraphiQL 4 explorer on configurable routes, pins CDN assets with SHA-384 Subresource Integrity hashes, propagates per-request CSP nonces, disables routes outside local development unless opted in, and ships a framework-free core crate."
 install = "cargo add laravel-rust-graphiql@0.1"
 
 [[feature]]

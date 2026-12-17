@@ -8,6 +8,36 @@ While the major version is `0`, breaking changes bump the minor version (`0.x.0`
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+Requires `laravel-rust` 0.4 (was 0.3).
+
+### Changed
+
+- **Breaking:** requires `laravel-rust` 0.4 (was 0.3).
+
+### Migration from 0.1
+
+Update both dependencies if you use the Laravel adapter.
+
+Before:
+
+```toml
+[dependencies]
+laravel-rust = "0.3"
+laravel-rust-graphiql = "0.1"
+```
+
+After:
+
+```toml
+[dependencies]
+laravel-rust = "0.4"
+laravel-rust-graphiql = "0.2"
+```
+
+If you use only `laravel-rust-graphiql-core`, update it to `"0.2"`. The core crate remains independent of Laravel.
+
 ## [0.1.1] - 2026-12-13
 
 ### Added

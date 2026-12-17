@@ -1,6 +1,6 @@
 # laravel-rust-graphiql
 
-Rust port of `mll-lab/laravel-graphiql` v4.2.0 serving the GraphiQL 4 IDE on Laravel for Rust 0.3 with SRI-pinned assets, CSP nonces, and opt-in production gating.
+Rust port of `mll-lab/laravel-graphiql` v4.2.0 serving the GraphiQL 4 IDE on Laravel for Rust 0.4 with SRI-pinned assets, CSP nonces, and opt-in production gating.
 
 This package serves the [GraphiQL 4](https://github.com/graphql/graphiql) browser IDE from one or
 more configurable routes. It does not implement a GraphQL server; point it at your existing
@@ -8,7 +8,7 @@ GraphQL endpoint.
 
 The workspace publishes two crates:
 
-- `laravel-rust-graphiql`: Laravel for Rust 0.3 service provider, route registration, configuration,
+- `laravel-rust-graphiql`: Laravel for Rust 0.4 service provider, route registration, configuration,
   local asset resolution, custom view override, and the `graphiql:download-assets` command.
 - `laravel-rust-graphiql-core`: framework-free HTML renderer, URL and CSP nonce validators, and
   Subresource Integrity (SRI) hash verification.
