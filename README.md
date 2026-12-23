@@ -1,12 +1,12 @@
 # laravel-rust-graphiql
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-graphiql/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-graphiql/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-graphiql?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-graphiql) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-graphiql?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-graphiql) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2031%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-graphiql/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-graphiql/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-graphiql?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-graphiql) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-graphiql?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-graphiql) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2031%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
 <!-- /kit:badges -->
 
 Rust port of [`mll-lab/laravel-graphiql`](https://github.com/mll-lab/laravel-graphiql): GraphiQL IDE routes, HTML renderer with SRI and CSP nonces, configuration and asset downloader.
 
-It serves the GraphiQL 4 browser IDE on configurable Laravel for Rust 0.4 routes, with pinned CDN
+It serves the GraphiQL 4 browser IDE on configurable Laravel for Rust 0.5 routes, with pinned CDN
 assets carrying SHA-384 Subresource Integrity digests, per-request Content Security Policy nonces,
 opt-in production gating, custom view overrides, and local asset downloading via
 `graphiql:download-assets`. Use `laravel-rust-graphiql` with Laravel for Rust, or
@@ -16,8 +16,8 @@ opt-in production gating, custom view overrides, and local asset downloading via
 
 ```toml
 [dependencies]
-laravel-rust = { version = "0.4", default-features = false }
-laravel-rust-graphiql = "0.2"
+laravel-rust = { version = "0.5", default-features = false }
+laravel-rust-graphiql = "0.3"
 ```
 
 ```rust
@@ -82,9 +82,9 @@ Every deliberate difference recorded as `diverged` in [`parity.toml`](parity.tom
 - **Context-aware HTML and JavaScript escaping with CSP nonces (`view.escaping`):** Rust HTML-escapes HTML text and attributes, JSON/JS-escapes values inside `<script>` (including `<`, `>`, `&`, `'`, `U+2028`, `U+2029`), and attaches the request CSP nonce from `laravel::view::csp_nonce()` to `<style>`, `<link rel="stylesheet">`, and `<script>` tags.
 - **Strict URL scheme validation (`controller.maybe-url`):** Rust accepts root-relative paths (excluding `//` and `/\`) and `http`/`https` URLs for HTTP endpoints and assets (`ws`/`wss`/`http`/`https` for subscriptions), rejecting unsafe schemes and ASCII control bytes.
 - **Working prefixed routes (`route.prefix`):** In PHP 4.2.0, setting `prefix` registers `/<prefix>/<uri>` on the router, but `GraphiQLController` looks up the prefixed path in `graphiql.routes` and returns `404`. Rust binds each route's `RouteConfig` directly to its handler at registration time, so prefixed routes return `200` and render normally.
-- **Logical route names (`route.name`):** Laravel for Rust 0.4 identifies routes by handler function rather than string names. `RouteConfig::name` preserves the configured name (default `"graphiql"`) for configuration parity and `GraphiQLConfig::route_by_name()` lookup.
-- **No `vendor:publish` command (`provider.publish`):** Laravel for Rust 0.4 has no `vendor:publish` command or PHP config files. Configure `GraphiQLConfig` via environment variables or `with_config(...)`, and customize HTML via `PageOptions` or by registering a custom `graphiql::index` view.
-- **No Lumen compatibility layer (`provider.lumen`):** Lumen is a PHP micro-framework with no Rust counterpart. Use `laravel-rust-graphiql` with Laravel for Rust 0.4, or `laravel-rust-graphiql-core` directly without a framework.
+- **Logical route names (`route.name`):** Laravel for Rust 0.5 identifies routes by handler function rather than string names. `RouteConfig::name` preserves the configured name (default `"graphiql"`) for configuration parity and `GraphiQLConfig::route_by_name()` lookup.
+- **No `vendor:publish` command (`provider.publish`):** Laravel for Rust 0.5 has no `vendor:publish` command or PHP config files. Configure `GraphiQLConfig` via environment variables or `with_config(...)`, and customize HTML via `PageOptions` or by registering a custom `graphiql::index` view.
+- **No Lumen compatibility layer (`provider.lumen`):** Lumen is a PHP micro-framework with no Rust counterpart. Use `laravel-rust-graphiql` with Laravel for Rust 0.5, or `laravel-rust-graphiql-core` directly without a framework.
 
 ## Installation and configuration
 
@@ -110,7 +110,7 @@ views, cookbook recipes, PHP migration, troubleshooting, and security notes.
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-graphiql` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
+| `laravel-rust-graphiql` | `laravel-rust` 0.5 | 0.5.0 | 0.5.0 | 1.99 |
 | `laravel-rust-graphiql-core` | none | — | — | 1.99 |
 <!-- /kit:compatibility -->
 

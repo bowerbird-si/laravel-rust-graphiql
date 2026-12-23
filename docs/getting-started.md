@@ -1,11 +1,11 @@
 # Getting started
 
-Install `laravel-rust-graphiql`, register `GraphiQLServiceProvider`, and open `/graphiql` against a local Laravel for Rust 0.4 application.
+Install `laravel-rust-graphiql`, register `GraphiQLServiceProvider`, and open `/graphiql` against a local Laravel for Rust 0.5 application.
 
 ## Prerequisites
 
 - Rust 1.99 or newer (edition 2024).
-- A Laravel for Rust 0.4 application with a running GraphQL endpoint (default `/graphql`).
+- A Laravel for Rust 0.5 application with a running GraphQL endpoint (default `/graphql`).
 
 ## Installation
 
@@ -13,8 +13,8 @@ Add `laravel-rust-graphiql` to `Cargo.toml`:
 
 ```toml
 [dependencies]
-laravel-rust = { version = "0.4", default-features = false }
-laravel-rust-graphiql = "0.2"
+laravel-rust = { version = "0.5", default-features = false }
+laravel-rust-graphiql = "0.3"
 ```
 
 To use only the framework-free HTML renderer outside Laravel for Rust, depend on

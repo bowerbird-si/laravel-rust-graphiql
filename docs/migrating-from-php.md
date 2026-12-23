@@ -83,13 +83,13 @@ let _builder = Application::configure()
    route registers `/<prefix>/<uri>` on the router, but `GraphiQLController` looks up the full
    prefixed path in `graphiql.routes` and returns `404`. Rust binds each route handler directly to
    its `RouteConfig`, so prefixed routes return `200`.
-7. **Logical route names (`route.name`):** Laravel for Rust 0.3 routes by handler function rather
+7. **Logical route names (`route.name`):** Laravel for Rust 0.5 routes by handler function rather
    than string names. `RouteConfig::name` stays available for config parity and
    `GraphiQLConfig::route_by_name()`.
 8. **No `vendor:publish` (`provider.publish`):** Configure via `GraphiQLConfig` and override views
    by placing `resources/views/vendor/graphiql/index.html` (or registering a custom namespace)
    rather than publishing PHP files.
-9. **No Lumen branch (`provider.lumen`):** Use `laravel-rust-graphiql` on Laravel for Rust 0.3 or
+9. **No Lumen branch (`provider.lumen`):** Use `laravel-rust-graphiql` on Laravel for Rust 0.5 or
    `laravel-rust-graphiql-core` standalone.
 
 Note on download timeouts: PHP's `DownloadAssetsCommand` passes `'timeout' => 30` to PHP's HTTP
